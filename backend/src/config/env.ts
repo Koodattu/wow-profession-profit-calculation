@@ -34,6 +34,7 @@ export const env = {
   PRICE_STALE_AFTER_MINUTES: positiveInteger("PRICE_STALE_AFTER_MINUTES", 55),
   PRICE_READINESS_MAX_AGE_MINUTES: positiveInteger("PRICE_READINESS_MAX_AGE_MINUTES", 90),
   RAW_SNAPSHOT_RETENTION_DAYS: positiveInteger("RAW_SNAPSHOT_RETENTION_DAYS", 30),
+  INDEXED_HISTORY: process.env.INDEXED_HISTORY === "true",
   HISTORY_ARCHIVE_DIR: process.env.HISTORY_ARCHIVE_DIR ?? resolve(import.meta.dir, "../../../backups/price-history"),
   NODE_ENV: process.env.NODE_ENV ?? "development",
 } as const;

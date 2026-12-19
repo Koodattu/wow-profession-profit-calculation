@@ -120,6 +120,13 @@
       "when": 1791063929196,
       "tag": "0016_item_expansions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797696776279,
+      "tag": "0017_indexed_history",
+      "breakpoints": true
     }
   ]
 }

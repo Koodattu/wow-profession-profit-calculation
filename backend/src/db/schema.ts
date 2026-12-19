@@ -362,6 +362,15 @@ export const realmSnapshots = pgTable(
 
 // ─── Aggregated Tables ───────────────────────────────────────────────
 
+// The catalog and removal of the corresponding SQL rows commit together.
+export const historyFiles = pgTable("history_files", {
+  source: text("source").notNull(),
+  day: date("day").notNull(),
+  digest: text("digest").notNull(),
+  rows: integer("rows").notNull(),
+  latest: jsonb("latest").$type<Record<string, string>>().notNull(),
+}, (t) => [primaryKey({ columns: [t.source, t.day] })]);
+
 export const realmHistoryBlocks = pgTable("realm_history_blocks", {
   regionId: text("region_id").notNull(),
   connectedRealmId: integer("connected_realm_id").notNull(),

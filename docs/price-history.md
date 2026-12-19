@@ -2,6 +2,91 @@
 
 Unused current-market variant definitions enter a 30-day retirement grace period during daily maintenance. Any returning listing clears the marker before publication. Cleanup only removes definitions still unreferenced after the grace period; current listings and historical prices are untouched. Writers hold a shared transaction lock and cleanup takes the matching exclusive lock, skipping the sweep if a publication is active. Migration 0015 adds the nullable marker and a reference index; it does not immediately delete definitions or shrink database files. Stable external variant keys survive re-creation even if an internal integer ID changes.
 
+## Indexed history (opt-in)
+
+Migration 0017 adds the `history_files` catalog and guards sealed dates against
+late SQL writes. It moves no observations. All backend instances must have this
+reader, the same database and the same durable `HISTORY_ARCHIVE_DIR` before
+publishing any files. Default maintenance continues the legacy policy below.
+Compose forwards `INDEXED_HISTORY` to the backend with a default of `false`.
+Use the [staged cutover](indexed-history-cutover.md) before enabling it.
+Explicit CLI conversions work independently of the flag. Turning the flag off
+stops new automatic conversions and keeps existing files readable.
+
+In indexed mode, today and yesterday UTC remain mutable. After weighted rollup,
+maintenance processes older commodity snapshots, raw and JSONB realm observations,
+and both daily tables, one source and date per transaction. This includes the
+initial backlog. The application retains the entire detail and summary series
+indefinitely. The same indexed day serves recent queries and permanent recovery.
+The 30-day chart boundary still applies. `RAW_SNAPSHOT_RETENTION_DAYS` still
+controls refresh-log pruning and the realm cadence lookup horizon.
+
+Each version-1 `.whi` file contains gzip blocks of item-ordered series, a compressed
+directory and its four-byte little-endian length. The directory holds original
+UTC times, item ranges, offsets, byte lengths and block SHA-256 digests. Its own
+digest is in the filename and database. Each series preserves IDs, repeats,
+microseconds, nulls, original integer columns and exact total residuals. The
+decoder reconstructs typed SQL records without converting large numeric fields
+to JavaScript numbers. The chart reader takes one repeatable-read snapshot and
+combines selected series with SQL history. Equal timestamps choose the highest
+original ID for both commodity and selected-realm charts. Missing or corrupt
+selected files fail the read. The reader caches up to 4,096 complete immutable
+item days per process with a filesystem identity check on each hit. Mutable
+data and partial hours still come from SQL or a fresh decode. In UTC the
+reader batches pooled calculations by complete days and queries only the
+items without commodity history for automatic realm fallback.
+
+Publication requires local filesystem hard links, file sync and, on Linux,
+directory sync. A private partial file is flushed and linked without overwriting
+an existing name. The writer reads the final file into a temporary table and
+compares both directions with `EXCEPT ALL` against the source under a writer
+lock. Detailed records also require matching weighted summaries. The SQL rows
+are removed and the catalog entry inserted in the same commit. A failed
+transaction leaves SQL authoritative. An unreferenced file may remain. Retrying
+identical content reuses it after verification. Do not remove unreferenced
+files while any reader or backup may depend on them.
+
+### Operation and recovery
+
+Run from the backend with the intended database and archive mount. Back up
+before conversion. Rehearse on an isolated restore first. Allow room for the
+files, old SQL allocation, temporary decoded rows, sorts, WAL and a backup pair.
+Normal maintenance does not rewrite tables. File growth and reclaimed database
+pages can overlap until a separately scheduled physical reclamation.
+
+```sh
+bun run indexed-history seal 2026-09-20
+bun run indexed-history convert /archives/commodity_snapshots-DATE-UUID.ndjson.gz
+bun run indexed-history verify
+bun run indexed-history restore 2026-09-20
+```
+
+- `seal` moves one completed UTC date across the four sources, with independent
+  commits. It requires existing rollups. A partial run can be retried.
+- `convert` checks the legacy gzip, uncompressed SHA-256 and row count against
+  the adjacent manifest. It parses exact values through PostgreSQL, refuses
+  conflicting dates and leaves both original files in place. Old archives
+  remain recoverable by the legacy instructions below. Keeping both generations
+  costs additional space. Retire originals only after a separately reviewed
+  backup rotation and restore check.
+- The existing backup takes the database dump first and then archives the
+  entire volume except partials. Keep both together. Restore the dump and the
+  matching tar to a fresh database and volume before starting readers. Run
+  `verify` to validate every cataloged file, digest and row count. Verify
+  legacy archives separately. Extra files from interrupted transactions or
+  later commits are ignored.
+- For rollback stop automatic conversion and writers. `restore` returns the
+  whole date, including its summaries, to SQL atomically. Realm details return
+  as raw rows. Foreign keys and duplicate IDs still apply. Use the matching
+  database dump for catalog references and sequence positions. Never reset
+  live sequences. The command keeps files intact and a retry is a no-op.
+  Restore the date before late imports and explicitly reconcile affected
+  summaries. For a pre-0017 reader restore every required date first or
+  restore the complete original backup pair and reconcile subsequent writes.
+  Do not simply downgrade an application with cataloged history.
+
+## Legacy SQL and gzip storage
+
 Keep detailed observations in PostgreSQL for 30 days by default (`RAW_SNAPSHOT_RETENTION_DAYS`). Keep daily summaries indefinitely. Before removing any older UTC day's observations, write and verify a compressed archive. The Compose `price_history_archives` volume is mounted at `/archives` and survives container replacement. Outside Compose, `HISTORY_ARCHIVE_DIR` defaults to the repository's ignored `backups/price-history` directory.
 
 Within that 30-day window, completed days older than two UTC calendar days are stored in `realm_history_blocks`, one JSONB block per item, connected realm, region and day. PostgreSQL compresses these larger values. Today and the preceding days remain ordinary `realm_snapshots` rows. The `realm_history` view expands both formats into the same observations; charts, rollups and archives read through it. Packing is not a daily average: every original ID, microsecond timestamp, null, quantity, auction count and exact numeric total survives. Repeated observations keep their individual weights.

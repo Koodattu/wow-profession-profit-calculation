@@ -1,3 +1,4 @@
+import { sealCompletedHistory } from "./indexed-history";
 import { sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { db } from "../db";
@@ -78,7 +79,11 @@ export async function aggregateDailyPrices(): Promise<void> {
 }
 
 export async function pruneRawPrices(): Promise<void> {
-  await archiveExpiredPriceHistory();
+  if (env.INDEXED_HISTORY) {
+    console.log(`[Maintenance] Indexed ${await sealCompletedHistory()} historical records`);
+  } else {
+    await archiveExpiredPriceHistory();
+  }
   await db.execute(sql`
     DELETE FROM auction_sync_runs
     WHERE coalesce(finished_at, started_at) < now() - (${env.RAW_SNAPSHOT_RETENTION_DAYS} * interval '1 day')
@@ -92,9 +97,8 @@ export async function pruneRawPrices(): Promise<void> {
 export async function runPriceMaintenance(): Promise<void> {
   console.log("[Maintenance] Aggregating daily price history");
   await aggregateDailyPrices();
-  console.log(`[Maintenance] Archiving raw snapshots older than ${env.RAW_SNAPSHOT_RETENTION_DAYS} days`);
   await pruneRawPrices();
-  console.log(`[Maintenance] Packed ${await packRealmHistory()} realm observations without discarding detail`);
+  if (!env.INDEXED_HISTORY) console.log(`[Maintenance] Packed ${await packRealmHistory()} realm observations without discarding detail`);
   const variants = await pruneUnusedRealmVariants();
   console.log(`[Maintenance] Variant retirement: ${JSON.stringify(variants)}`);
   console.log("[Maintenance] Price history maintenance complete");

@@ -16,6 +16,7 @@
     "reimport": "bun run src/scripts/reimport-game-data.ts",
     "generate-salvage-config": "bun run src/scripts/generate-salvaging-config.ts",
     "sync-prices": "bun run src/scripts/sync-prices.ts",
+    "indexed-history": "bun run src/scripts/indexed-history.ts",
     "verify-history-archive": "bun run src/scripts/verify-history-archive.ts",
     "update-gear-reference": "bun run src/scripts/update-gear-reference.ts",
     "update-item-expansions": "bun run src/scripts/update-item-expansions.ts",

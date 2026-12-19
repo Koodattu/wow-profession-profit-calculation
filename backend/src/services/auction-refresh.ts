@@ -1,4 +1,5 @@
 import { and, eq, or, sql } from "drizzle-orm";
+import { env } from "../config/env";
 import { db } from "../db";
 import {
   auctionSyncRuns,
@@ -244,6 +245,9 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
       const observedAt = now();
       const [latestHistory] = await db.execute(sql`
         SELECT greatest(
+          (SELECT max((latest ->> (${regionId}::text || ':' || ${connectedRealmId}::text))::timestamptz)
+           FROM history_files WHERE source = 'realm_snapshots'
+             AND day >= (${observedAt.toISOString()}::timestamptz AT TIME ZONE 'UTC')::date - ${env.RAW_SNAPSHOT_RETENTION_DAYS}::integer),
           (SELECT max(snapshot_time) FROM realm_snapshots WHERE region_id=${regionId} AND connected_realm_id=${connectedRealmId}),
           (SELECT max((observations->-1->>'snapshot_time')::timestamptz) FROM realm_history_blocks
            WHERE region_id=${regionId} AND connected_realm_id=${connectedRealmId} AND day=(

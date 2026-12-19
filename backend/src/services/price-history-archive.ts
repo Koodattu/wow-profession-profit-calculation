@@ -1,3 +1,4 @@
+import type { TransactionSql } from "postgres";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, open, rename, writeFile } from "node:fs/promises";
@@ -36,6 +37,40 @@ export async function verifyHistoryArchive(path: string): Promise<{ sha256: stri
   return { sha256: hash.digest("hex"), rows };
 }
 
+export async function checkDailyCoverage(tx: TransactionSql, table: "commodity_snapshots" | "realm_snapshots", day: string) {
+  const realm = table === "realm_snapshots";
+  const daily = realm ? "realm_daily" : "commodity_daily";
+  const average = realm ? "avg_buyout" : "avg_price";
+  const minimum = realm ? "min_buyout" : "min_price";
+  const maximum = realm ? "max_buyout" : "max_price";
+  const source = realm ? "realm_history" : table;
+  const scope = realm ? tx`region_id, connected_realm_id, item_id` : tx`region_id, item_id`;
+  const [coverage] = await tx<{ missing: number }[]>`
+    WITH raw AS (
+      SELECT ${scope}, count(*)::int AS samples, bool_and(total_value IS NOT NULL) AS exact, sum(total_quantity) AS quantity,
+        sum(coalesce(total_value, coalesce(${tx(average)}, ${tx(minimum)})::numeric * total_quantity)) AS value,
+        min(${tx(minimum)}) AS minimum, max(${tx(maximum)}) AS maximum
+      FROM ${tx(source)}
+      WHERE snapshot_time >= ${day}::date AT TIME ZONE 'UTC'
+        AND snapshot_time < (${day}::date + 1) AT TIME ZONE 'UTC'
+        ${realm ? tx`AND history_day = ${day}::date` : tx``}
+      GROUP BY ${scope}
+    )
+    SELECT count(*)::int AS missing FROM raw r
+    LEFT JOIN ${tx(daily)} d ON d.region_id = r.region_id AND d.item_id = r.item_id
+      AND d.date = ${day}::date ${realm ? tx`AND d.connected_realm_id = r.connected_realm_id` : tx``}
+    WHERE d.sample_count IS DISTINCT FROM r.samples
+       OR d.average_is_exact IS DISTINCT FROM r.exact
+       OR d.observed_quantity IS DISTINCT FROM r.quantity
+       OR d.total_value IS DISTINCT FROM r.value
+       OR d.${tx(average)} IS DISTINCT FROM round(r.value / nullif(r.quantity, 0))::bigint
+       OR d.avg_quantity IS DISTINCT FROM round(r.quantity / nullif(r.samples, 0))::bigint
+       OR d.${tx(minimum)} IS DISTINCT FROM r.minimum
+       OR d.${tx(maximum)} IS DISTINCT FROM r.maximum
+  `;
+  if (coverage?.missing !== 0) throw new Error(`Daily rollup coverage is incomplete for ${table} on ${day}; raw history retained`);
+}
+
 export async function archiveExpiredPriceHistory(options: { directory?: string; cutoff?: Date } = {}): Promise<void> {
   const directory = options.directory ?? env.HISTORY_ARCHIVE_DIR;
   const cutoff = options.cutoff ?? new Date(Date.now() - env.RAW_SNAPSHOT_RETENTION_DAYS * 86_400_000);
@@ -44,10 +79,6 @@ export async function archiveExpiredPriceHistory(options: { directory?: string; 
 
   for (const table of ["commodity_snapshots", "realm_snapshots"] as const) {
     const realm = table === "realm_snapshots";
-    const daily = realm ? "realm_daily" : "commodity_daily";
-    const average = realm ? "avg_buyout" : "avg_price";
-    const minimum = realm ? "min_buyout" : "min_price";
-    const maximum = realm ? "max_buyout" : "max_price";
     const source = realm ? "realm_history" : table;
     const dates = await sql<{ day: string }[]>`
       ${realm ? sql`
@@ -69,30 +100,7 @@ export async function archiveExpiredPriceHistory(options: { directory?: string; 
           await tx`SET LOCAL lock_timeout = '5s'`;
           await tx`LOCK TABLE realm_snapshots IN SHARE ROW EXCLUSIVE MODE`;
         }
-        const scope = realm ? tx`region_id, connected_realm_id, item_id` : tx`region_id, item_id`;
-        const [coverage] = await tx<{ missing: number }[]>`
-          WITH raw AS (
-            SELECT ${scope}, count(*)::int AS samples, sum(total_quantity) AS quantity,
-              sum(coalesce(total_value, coalesce(${tx(average)}, ${tx(minimum)})::numeric * total_quantity)) AS value,
-              min(${tx(minimum)}) AS minimum, max(${tx(maximum)}) AS maximum
-            FROM ${tx(source)}
-            WHERE snapshot_time >= ${day}::date AT TIME ZONE 'UTC'
-              AND snapshot_time < (${day}::date + 1) AT TIME ZONE 'UTC'
-              ${realm ? tx`AND history_day = ${day}::date` : tx``}
-            GROUP BY ${scope}
-          )
-          SELECT count(*)::int AS missing FROM raw r
-          LEFT JOIN ${tx(daily)} d ON d.region_id = r.region_id AND d.item_id = r.item_id
-            AND d.date = ${day}::date ${realm ? tx`AND d.connected_realm_id = r.connected_realm_id` : tx``}
-          WHERE d.sample_count IS DISTINCT FROM r.samples
-             OR d.observed_quantity IS DISTINCT FROM r.quantity
-             OR d.total_value IS DISTINCT FROM r.value
-             OR d.${tx(average)} IS DISTINCT FROM round(r.value / nullif(r.quantity, 0))::bigint
-             OR d.avg_quantity IS DISTINCT FROM round(r.quantity / nullif(r.samples, 0))::bigint
-             OR d.${tx(minimum)} IS DISTINCT FROM r.minimum
-             OR d.${tx(maximum)} IS DISTINCT FROM r.maximum
-        `;
-        if (coverage?.missing !== 0) throw new Error(`Daily rollup coverage is incomplete for ${table} on ${day}; raw history retained`);
+        await checkDailyCoverage(tx, table, day);
 
         const path = resolve(directory, `${table}-${day}-${randomUUID()}.ndjson.gz`);
         const pendingPath = `${path}.partial`;
