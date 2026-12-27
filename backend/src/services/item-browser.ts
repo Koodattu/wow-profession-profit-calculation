@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import { ACTIVE_REGIONS, DEFAULT_REGION } from "../config/regions";
 import { db } from "../db";
 import { items, professions } from "../db/schema";
 import { isDatabaseId } from "../routes/validation";
@@ -6,6 +7,7 @@ import { currentMarketFilterQuery, getCurrentItemMarkets } from "./current-marke
 import { MAX_ITEM_EXPANSION } from "./item-expansion-data";
 import { withIcon } from "./item-summaries";
 import { getMarketAnalytics, type ItemStats } from "./market-analytics";
+import { getSales } from "./sales";
 
 const sorts = {
   "name-asc": sql`i.name ASC, i.id ASC`,
@@ -19,8 +21,8 @@ const sorts = {
 // Statistics live in memory, so these orders are applied after the filters.
 const statSorts = {
   turnover: "turnover", sold: "movedPerDay", day: "change1d", week: "change7d", month: "change30d", quarter: "change90d",
-  usual: "deviation", supply: "supplyChange",
-} as const satisfies Record<string, keyof ItemStats>;
+  usual: "deviation", supply: "supplyChange", sellrate: "sellRate",
+} as const satisfies Record<string, keyof ItemStats | "sellRate">;
 
 function parseSort(sort: string) {
   const [name, direction] = sort.split("-");
@@ -33,12 +35,12 @@ function parseSort(sort: string) {
 
 export function parseItemFilters(query: Record<string, string>) {
   const filters: SQL[] = [];
-  const region = query.region || "eu";
+  const region = query.region || DEFAULT_REGION;
   const type = query.type || "all";
   const search = (query.search || "").trim();
   const sort = query.sort || "name-asc";
   const order = parseSort(sort);
-  if (region !== "eu") throw new Error("Only the EU region is available");
+  if (!ACTIVE_REGIONS.includes(region)) throw new Error("Unknown region");
   if (!["all", "commodity", "realm", "gear", "reagent", "crafted"].includes(type)) throw new Error("Invalid item type");
   if (search.length > 100) throw new Error("Search must be 100 characters or fewer");
   if (query.searchMode && !["contains", "exact"].includes(query.searchMode)) throw new Error("Invalid search mode");
@@ -132,7 +134,7 @@ export function parseItemFilters(query: Record<string, string>) {
 }
 
 export async function browseItems(query: ReturnType<typeof parseItemFilters>) {
-  const analytics = await getMarketAnalytics(query.region);
+  const [analytics, sales] = await Promise.all([getMarketAnalytics(query.region), getSales(query.region)]);
   const quoteJoin = query.needsQuotes
     ? sql`LEFT JOIN (${currentMarketFilterQuery(query.region, query.connectedRealmId, query.commodityOnly)}) quote ON quote.item_id = i.id`
     : sql``;
@@ -150,14 +152,19 @@ export async function browseItems(query: ReturnType<typeof parseItemFilters>) {
         const prices = new Map(rows.map((row) => [row.id, Number(row.price)]));
         const value = (id: number) => {
           const stats = analytics?.stats.get(id);
+          if (stat === "sellRate") return sales.items.get(id)?.sellRate ?? null;
+          if (stat === "movedPerDay") return stats?.movedPerDay ?? sales.items.get(id)?.soldPerDay ?? null;
           // A realm's own price is what its players compare with the usual one.
           if (stat === "deviation" && stats?.market === "realm") return prices.get(id) && stats.typical ? prices.get(id)! / stats.typical - 1 : null;
           return stats?.[stat] ?? null;
         };
+        // Items without this figure follow by how many are listed, so a new market does not open on an alphabet.
+        const listed = (id: number) => analytics?.stats.get(id)?.quantity ?? 0;
         const sign = direction === "asc" ? 1 : -1;
         matches.sort((a, b) => {
           const left = value(a);
           const right = value(b);
+          if (left === null && right === null) return listed(b) - listed(a);
           return left === null || right === null ? Number(left === null) - Number(right === null) : sign * (left - right);
         });
       }
@@ -181,7 +188,7 @@ export async function browseItems(query: ReturnType<typeof parseItemFilters>) {
     return {
       items: rows.map(item => {
         const market = markets.get(item.id);
-        return { ...withIcon(item), stats: analytics?.stats.get(item.id) ?? null, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
+        return { ...withIcon(item), stats: analytics?.stats.get(item.id) ?? null, sales: sales.items.get(item.id) ?? null, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
           regionLatestPrice: market?.commodityQuote ?? market?.euRealmBenchmark ?? null,
           realmLatestPrice: market?.selectedRealmQuote ?? null };
       }), total, page, totalPages,

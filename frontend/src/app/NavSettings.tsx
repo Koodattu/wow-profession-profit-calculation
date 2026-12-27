@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { FOREVER, HOUSES } from "@/lib/game";
 import { selectedRealm, useSelectedRealm } from "@/lib/selected-realm";
 import { updateHistoryQuery } from "@/lib/history-view";
 
@@ -9,6 +10,23 @@ function searchableName(value: string): string {
 }
 
 export default function NavSettings() {
+  return FOREVER ? <HousePicker /> : <RealmPicker />;
+}
+
+function HousePicker() {
+  const { selectedId } = useSelectedRealm();
+  return <select aria-label="Auction house" value={selectedId ?? ""} onChange={(event) => choose(Number(event.target.value))} className="button realm-button">
+    {selectedId === null && <option value="" />}
+    {HOUSES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+  </select>;
+}
+
+function choose(id: number) {
+  if (new URLSearchParams(window.location.search).has("realm")) updateHistoryQuery({ realm: String(id) });
+  selectedRealm.select(id);
+}
+
+function RealmPicker() {
   const realm = useSelectedRealm();
   const selected = realm.options.find((option) => option.id === realm.selectedId);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -21,12 +39,6 @@ export default function NavSettings() {
   const unavailable = realm.status === "error" || (realm.status === "selection-required" && realm.options.length === 0);
   const label = realm.status === "loading" ? "Loading realms…" : unavailable ? "Realms unavailable" : selected?.label ?? "Select a realm…";
 
-  function choose(id: number) {
-    if (new URLSearchParams(window.location.search).has("realm")) updateHistoryQuery({ realm: String(id) });
-    selectedRealm.select(id);
-    dialog.current?.close();
-  }
-
   return <div className="flex min-w-0 items-center gap-2">
     <button ref={trigger} type="button" aria-haspopup="dialog" aria-label={`Connected realm: ${label}`}
       disabled={realm.status === "loading" || unavailable}
@@ -35,7 +47,7 @@ export default function NavSettings() {
         dialog.current?.showModal();
         search.current?.focus();
       }}
-      className="button realm-button max-w-52 justify-between">
+      className="button realm-button max-w-44 sm:max-w-52 justify-between">
       <span className="min-w-0 truncate">{label}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4 shrink-0"><path d="m4 6 4 4 4-4" /></svg>
     </button>
@@ -60,7 +72,7 @@ export default function NavSettings() {
       </div>
       {matches.length ? <ul aria-label="Matching realms" className="divide-y divide-border px-3 pb-3">
         {matches.map((option) => <li key={option.id}>
-          <button type="button" onClick={() => choose(option.id)} aria-pressed={option.id === realm.selectedId}
+          <button type="button" onClick={() => { choose(option.id); dialog.current?.close(); }} aria-pressed={option.id === realm.selectedId}
             className="flex min-h-14 w-full items-start justify-between gap-3 rounded-lg px-3 py-4 text-left text-sm leading-6 hover:bg-card-hover aria-pressed:bg-card-hover">
             <span className="min-w-0 break-words">{option.fullLabel}</span>
             {option.id === realm.selectedId && <span aria-hidden="true" className="shrink-0 text-xs font-medium text-accent">Selected</span>}

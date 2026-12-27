@@ -7,7 +7,9 @@ A fast, compact EU Retail auction-house tracker with profession cost calculation
 - **Front Page** — Biggest risers and fallers, items below or above their usual price, best crafts, shrinking supply, busy days and your watchlist on one screen
 - **Market Browser** — Combine expansion, category, subcategory, slot, rarity, crafting rank/use, profession, price, quantity and availability filters across the full catalog; sort results and return to a bookmarked search
 - **Price Tracking** — Focused price and supply timelines, shareable range/realm links, paged observations and complete CSV exports; hourly history, quantity-weighted daily rollups, and verified compressed archives
-- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, and price gaps between realms for gear, pets and recipes
+- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, commodities that are cheaper at one time of day, price gaps between realms for gear, pets and recipes, and in WoW Forever gear listed below what it sells for. Every list can be narrowed by type, slot, rarity and price
+- **Economy** — Value, units and items listed and gold traded per day, for the whole market or one kind of item
+- **Sell rates** — How much of what was listed really sold in the last two weeks, for commodities and single items
 - **Timing** — When gold and goods change hands, by hour and weekday, for each market
 - **Watchlist** — Star items, set a target price and see when it is reached; saved in the browser
 - **Best Crafts** — Recipes across all professions ranked by profit and how much of the product sells
@@ -79,6 +81,19 @@ bun dev
 cd frontend
 npm ci
 npm run dev
+```
+
+WoW Forever is a second instance of the same code. Run it next to the above to use the Retail / Forever switch:
+
+```bash
+# Backend: set DATABASE_URL to a database of its own, such as wowtools_forever
+cd backend
+GAME=forever bun run create-database
+GAME=forever BACKEND_PORT=4113 bun dev
+
+# Frontend: http://localhost:3112/forever, or /forever on the retail site
+cd frontend
+NEXT_PUBLIC_GAME=forever npm run dev -- -p 3112
 ```
 
 ### Production containers

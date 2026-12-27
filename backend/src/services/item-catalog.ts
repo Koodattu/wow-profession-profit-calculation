@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { game } from "../config/game";
 
 // Static game metadata that auctions and the profession catalog lack. Bundled
 // so browsing never depends on an upstream request.
@@ -10,6 +11,19 @@ export interface ItemCatalogFile {
   items: Record<string, [number, number, number, number, number]>;
   // Battle pet species: [icon index, name]
   pets: Record<string, [number, string]>;
+  // WoW Forever only: Blizzard's item service lacks many of its items, so the
+  // catalog carries what the site otherwise reads from there.
+  forever?: {
+    names: Record<string, string>;
+    // Copper asked by vendors that sell the item.
+    vendorBuy: Record<string, number>;
+    // [item level, inventory type] of gear
+    gear: Record<string, [number, number]>;
+    // Item bonus ID: "of the Bear"
+    suffixes: Record<string, string>;
+    classes: Record<string, { name: string; subclasses: Record<string, string> }>;
+    slots: Record<string, string>;
+  };
 }
 
 export interface CatalogItem {
@@ -20,13 +34,54 @@ export interface CatalogItem {
   vendorSell: number;
 }
 
-const file: ItemCatalogFile = JSON.parse(gunzipSync(readFileSync(new URL("../data/item-catalog.json.gz", import.meta.url))).toString());
+const fileName = game.id === "forever" ? "forever-item-catalog.json.gz" : "item-catalog.json.gz";
+const file: ItemCatalogFile = JSON.parse(gunzipSync(readFileSync(new URL(`../data/${fileName}`, import.meta.url))).toString());
 
 export function catalogItem(id: number): CatalogItem | null {
   const row = file.items[id];
   if (!row) return null;
   return { icon: file.icons[row[0]]!, quality: row[1], classId: row[2], subclassId: row[3], vendorSell: row[4] };
 }
+
+export interface CatalogMetadata {
+  name: string;
+  itemQuality: number;
+  itemClass: string | null;
+  itemSubclass: string | null;
+  inventoryType: string | null;
+}
+
+/** Item details that need no request to Blizzard. Only the Forever catalog has them. */
+export function catalogMetadata(id: number): CatalogMetadata | null {
+  const row = file.items[id];
+  const name = file.forever?.names[id];
+  if (!row || !name) return null;
+  const { classes, slots, gear } = file.forever!;
+  return {
+    name, itemQuality: row[1],
+    itemClass: classes[row[2]]?.name ?? null,
+    itemSubclass: classes[row[2]]?.subclasses[row[3]] ?? null,
+    inventoryType: slots[gear[id]?.[1] ?? 0] ?? null,
+  };
+}
+
+/** What a vendor asks for one, or null when no vendor sells it. */
+export function vendorBuyPrice(id: number): number | null {
+  return file.forever?.vendorBuy[id] ?? null;
+}
+
+/** Item level and random suffix of a Forever listing. */
+export function foreverGear(itemId: number, bonusLists: number[]): { itemLevel: number | null; suffix: string | null } {
+  const names = bonusLists.flatMap((bonus) => file.forever?.suffixes[bonus] ?? []);
+  return { itemLevel: file.forever?.gear[itemId]?.[0] ?? null, suffix: names.length ? names.join(" ") : null };
+}
+
+/** Bonus ID of the random suffix, which decides what a piece of Forever gear is worth. 0 without one. */
+export function suffixBonus(bonusLists: number[]): number {
+  return bonusLists.find((bonus) => file.forever?.suffixes[bonus] !== undefined) ?? 0;
+}
+
+export const suffixName = (bonus: number): string | null => file.forever?.suffixes[bonus] ?? null;
 
 function catalogPet(speciesId: number): { icon: string; name: string } | null {
   const row = file.pets[speciesId];

@@ -21,7 +21,7 @@ beforeAll(async () => {
   await sql`INSERT INTO recipe_output_qualities (recipe_id, rank, quality_id, item_id)
     VALUES (1900090101, 1, 1, 1900090001), (1900090101, 2, 2, 1900090002)`;
   const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, source: {
-    fetchCommodityAuctions: async () => [],
+    fetchCommodityAuctions: async () => ({ auctions: [] }),
     fetchRealmAuctions: async (_region, realmId) => itemIds.map((id) => ({
       id, item: { id }, quantity: 1, buyout: realmId === realmIds[0] ? 10_000 : 100_010_000,
     })),

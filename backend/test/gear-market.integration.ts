@@ -28,7 +28,7 @@ test("current listings preserve exact quantities, isolate realms and versions, p
     { id: 9003, item: { id: itemId }, bid: 50, quantity: 1 },
   ];
   const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, now: () => now, source: {
-    fetchCommodityAuctions: async () => [], fetchRealmAuctions: async () => { if (fail) throw new Error("fixture unavailable"); return auctions; },
+    fetchCommodityAuctions: async () => ({ auctions: [] }), fetchRealmAuctions: async () => { if (fail) throw new Error("fixture unavailable"); return auctions; },
   } });
   await refresh.refreshRealm("eu", realmId, new Set());
   now = new Date("2026-09-10T11:00:00Z");
@@ -68,7 +68,7 @@ test("caged pets load one pet at a time", async () => {
   const cage = (id: number, species: number, level: number): RealmAuctionInput => ({ id, buyout: 100 + id, quantity: 1,
     item: { id: cageId, pet_species_id: species, pet_level: level, pet_quality_id: 3, pet_breed_id: 3 } });
   const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, now: () => new Date("2026-09-10T10:00:00Z"), source: {
-    fetchCommodityAuctions: async () => [], fetchRealmAuctions: async () => [cage(1, 39, 1), cage(2, 39, 25), cage(3, 40, 1)],
+    fetchCommodityAuctions: async () => ({ auctions: [] }), fetchRealmAuctions: async () => [cage(1, 39, 1), cage(2, 39, 25), cage(3, 40, 1)],
   } });
   try {
     await refresh.refreshRealm("eu", petRealmId, new Set());

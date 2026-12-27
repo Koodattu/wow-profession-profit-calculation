@@ -1,4 +1,5 @@
 import type { HistoryRange, MarketHistoryPoint, MarketHistoryRequest } from "./market-history";
+import { vendorBuyPrice } from "./item-catalog";
 import type { RecipeScenario, RecipeValuation } from "./recipe-valuation";
 
 export interface RecipeHistoryPoint {
@@ -103,7 +104,9 @@ function buildScenarioHistory(
     let totalCost = 0;
     let hasCost = scenario.cost.reagents.length > 0 && scenario.cost.reagentsComplete !== false;
     for (const reagent of scenario.cost.reagents) {
-      const price = pricesByItem.get(reagent.itemId)?.[index] ?? null;
+      const listed = pricesByItem.get(reagent.itemId)?.[index] ?? null;
+      const vendorPrice = vendorBuyPrice(reagent.itemId);
+      const price = vendorPrice === null ? listed : Math.min(vendorPrice, listed ?? vendorPrice);
       if (price === null) {
         hasCost = false;
         break;

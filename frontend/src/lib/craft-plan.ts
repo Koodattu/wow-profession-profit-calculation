@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { storageKey } from "./game";
 
-const STORAGE_KEY = "copper-craft-plan-v1";
+const STORAGE_KEY = storageKey("craft-plan-v1");
 export const MAX_PLAN_ENTRIES = 50;
 export const MAX_CRAFTS = 10_000;
 

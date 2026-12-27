@@ -248,7 +248,8 @@ export function priceReversion(analytics: MarketAnalytics): { dips: TrackRecord[
     const bands = [...DIP_BANDS, ...SPIKE_BANDS].map(([from, to]) => ({ from, to, cases: 0, hits: 0 }));
     const normal = { cases: 0, resold: 0, cheaper: 0 };
     for (const itemId of analytics.expansionItems) {
-      if (!analytics.stats.get(itemId)?.steady) continue;
+      const stats = analytics.stats.get(itemId);
+      if (stats?.market !== "commodity" || !stats.steady) continue;
       const daily = analytics.daily.get(itemId)!;
       const lastCase = bands.map(() => -DAYS_PER_WEEK);
       for (let day = 14; day < daily.length - 1 - DAYS_PER_WEEK; day++) {

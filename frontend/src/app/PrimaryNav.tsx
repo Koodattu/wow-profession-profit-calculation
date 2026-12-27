@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ItemIcon from "@/components/ItemIcon";
+import { FOREVER } from "@/lib/game";
 import { useWatchlistPrices } from "@/features/watchlist-prices";
 
 const sections = [
   { href: "/items", label: "Market", icon: "inv_misc_coin_02", paths: ["/items"] },
   { href: "/flipping", label: "Flips", icon: "achievement_guildperk_cashflow_rank2", paths: ["/flipping"] },
-  { href: "/timing", label: "Timing", icon: "inv_misc_pocketwatch_01", paths: ["/timing"] },
+  { href: "/economy", label: "Economy", icon: "inv_misc_coin_17", paths: ["/economy"] },
+  ...(FOREVER ? [] : [{ href: "/timing", label: "Timing", icon: "inv_misc_pocketwatch_01", paths: ["/timing"] }]),
   { href: "/professions", label: "Crafting", icon: "trade_blacksmithing", paths: ["/professions", "/recipes"] },
   { href: "/craft-plan", label: "Craft plan", icon: "inv_misc_note_01", paths: ["/craft-plan"] },
   { href: "/watchlist", label: "Watchlist", icon: "inv_misc_spyglass_03", paths: ["/watchlist"] },

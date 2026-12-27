@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { RankedText } from "@/components/ItemLink";
 import { niceTicks, priceScale } from "@/lib/price-scale";
+import { FOREVER } from "@/lib/game";
 import { resetsBetween } from "@/lib/server-time";
 import { formatHistoryTime, isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
 import { ComposedChart, Line, Bar, XAxis, YAxis, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, CartesianGrid } from "recharts";
@@ -117,8 +118,9 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
     const ticks = count < 2 ? [first] : Array.from({ length: count }, (_, index) => first + (last - first) * index / (count - 1));
     const scale = pinSpikes ? priceScale(points, series.map((item) => item.key)) : null;
     // Hourly ranges are short enough for the weekly rhythm to be worth marking.
-    const resets = isDailyHistoryRange(range) || last - first < 3 * 86_400_000 ? [] : resetsBetween(first, last);
-    return { points, ticks, scale, resets };
+    const resets = FOREVER || isDailyHistoryRange(range) || last - first < 3 * 86_400_000 ? [] : resetsBetween(first, last);
+    // Half an interval on both sides keeps the first and last bars inside the plot.
+    return { points, ticks, scale, resets, domain: [first - interval / 2, last + interval / 2] };
   }, [data, pinSpikes, range, series]);
   const { scale } = plot;
   const pinned = scale !== null && scale.peaks.length > 0 && !full;
@@ -154,7 +156,7 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={plot.points} aria-label={title ?? "Historical observations"} margin={{ top: pinned ? 20 : 8, right: pinned ? 36 : 16, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="timestamp" type="number" scale="time" domain={["dataMin", "dataMax"]} ticks={plot.ticks}
+            <XAxis dataKey="timestamp" type="number" scale="time" domain={plot.domain} ticks={plot.ticks}
               tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => formatAxisDate(value, range)} minTickGap={24} />
             {plot.resets.map((time) => <ReferenceLine key={time} yAxisId="left" x={time} stroke="var(--gold)" strokeOpacity={0.35} strokeDasharray="2 4" />)}
             <YAxis

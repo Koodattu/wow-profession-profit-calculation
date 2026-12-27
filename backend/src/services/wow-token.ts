@@ -1,3 +1,4 @@
+import { game } from "../config/game";
 import { blizzardClient } from "./blizzard";
 
 const MAX_AGE_MS = 20 * 60_000;
@@ -6,6 +7,8 @@ let pending: Promise<number | null> | null = null;
 
 /** Current WoW Token price in copper, or null while Blizzard does not answer. */
 export async function getTokenPrice(regionId: string): Promise<number | null> {
+  // Forever sells no token.
+  if (game.id === "forever") return null;
   if (cache && Date.now() - cache.checkedAt < MAX_AGE_MS) return cache.price;
   pending ??= blizzardClient.get<{ price?: number }>(regionId, "/data/wow/token/index", "dynamic")
     .then((token) => token.price ?? null)

@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { resolve } from "path";
+import { game } from "../config/game";
 
 // ─── JSON File Types ─────────────────────────────────────────────────
 
@@ -217,6 +220,10 @@ export function parseProfessionCatalog(reagentsRaw: unknown, recipesRaw: unknown
 }
 
 export async function readBundledProfessionCatalog(): Promise<ProfessionCatalogData> {
+  if (game.id === "forever") {
+    const { reagents, recipes } = JSON.parse(gunzipSync(await readFile(new URL("../data/forever-professions.json.gz", import.meta.url))).toString());
+    return parseProfessionCatalog(reagents, recipes);
+  }
   const dataDir = resolve(import.meta.dir, "../../../game-data-parsed");
   const [reagentsRaw, recipesRaw] = await Promise.all([
     Bun.file(resolve(dataDir, "midnight_reagents_used.json")).json(),
@@ -267,7 +274,7 @@ export async function publishProfessionCatalog(
     professionMap.set(r.professionSkillLineID, r.professionName);
   }
   if (professionMap.size > 0) {
-    await tx.insert(professions).values(Array.from(professionMap, ([id, name]) => ({ id, name })));
+    await tx.insert(professions).values(Array.from(professionMap, ([id, name]) => ({ id, name, ...(game.id === "forever" && { expansion: "WoW Forever" }) })));
   }
   // b. Recipe categories — extract unique from recipes
   const categoryMap = new Map<number, { name: string; professionId: number; topCategoryId: number | null; topCategoryName: string | null }>();

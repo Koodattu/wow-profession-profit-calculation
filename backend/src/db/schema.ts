@@ -1,4 +1,4 @@
-import { pgTable, pgView, text, integer, serial, bigserial, bigint, numeric, boolean, timestamp, date, jsonb, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, pgView, text, integer, serial, bigserial, bigint, numeric, boolean, timestamp, date, jsonb, index, uniqueIndex, primaryKey, customType, doublePrecision, real } from "drizzle-orm/pg-core";
 import type { GearData } from "../services/gear-data";
 
 export const gearReference = pgTable("gear_reference", {
@@ -308,6 +308,57 @@ export const realmLatest = pgTable(
     index("idx_realm_latest_variant").on(t.variantId),
   ],
 );
+
+// ─── Sold, Expired And Cancelled Listings ────────────────────────────
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Newest listing ID at each observation. IDs only grow, so this dates every listing. */
+export const auctionClock = pgTable("auction_clock", {
+  regionId: text("region_id").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  newestId: bigint("newest_id", { mode: "number" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.regionId, t.observedAt] })]);
+
+/** The latest commodity listings one by one, compressed, to compare the next observation with. */
+export const commodityListings = pgTable("commodity_listings", {
+  regionId: text("region_id").primaryKey(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  listings: bytea("listings").notNull(),
+});
+
+/** How the listings that ended on a UTC day ended, over the whole region. Counted in units. */
+export const listingOutcomes = pgTable("listing_outcomes", {
+  regionId: text("region_id").notNull(),
+  day: date("day").notNull(),
+  itemId: integer("item_id").notNull(),
+  // Forever: item bonus ID of the random suffix. Otherwise 0.
+  version: integer("version").notNull(),
+  sold: bigint("sold", { mode: "number" }).notNull(),
+  expired: bigint("expired", { mode: "number" }).notNull(),
+  cancelled: bigint("cancelled", { mode: "number" }).notNull(),
+  soldValue: bigint("sold_value", { mode: "number" }).notNull(),
+  soldHours: doublePrecision("sold_hours").notNull(),
+  soldAged: bigint("sold_aged", { mode: "number" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.regionId, t.day, t.itemId, t.version] })]);
+
+/**
+ * Every item listed on a UTC day, kept for good. One row per market with arrays
+ * aligned by item, because a row per item and day would take many times the space.
+ */
+export const marketDays = pgTable("market_days", {
+  regionId: text("region_id").notNull(),
+  day: date("day").notNull(),
+  market: text("market").$type<"commodity" | "realm">().notNull(),
+  /** Hourly observations averaged so far. */
+  samples: integer("samples").notNull(),
+  itemIds: integer("item_ids").array().notNull(),
+  /** Usual lowest price of the day. Realm items: median of the realms' lowest prices. */
+  prices: doublePrecision("prices").array().notNull(),
+  quantities: real("quantities").array().notNull(),
+  /** Units sold. Missing until the day is over, NaN when too few hours were observed. */
+  moved: real("moved").array(),
+}, (t) => [primaryKey({ columns: [t.regionId, t.market, t.day] })]);
 
 // ─── Time-Series Price Tables ────────────────────────────────────────
 

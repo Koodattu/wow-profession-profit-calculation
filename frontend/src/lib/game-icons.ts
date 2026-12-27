@@ -9,6 +9,7 @@ const PROFESSION_ICONS: Record<string, string> = {
   Alchemy: "trade_alchemy", Blacksmithing: "trade_blacksmithing", Cooking: "inv_misc_food_15", Enchanting: "trade_engraving",
   Engineering: "trade_engineering", Inscription: "inv_inscription_tradeskill01", Jewelcrafting: "inv_misc_gem_01",
   Leatherworking: "inv_misc_armorkit_17", Tailoring: "trade_tailoring",
+  "First Aid": "spell_holy_sealofsacrifice", Fishing: "trade_fishing", Herbalism: "trade_herbalism", Mining: "trade_mining", Skinning: "inv_misc_pelt_wolf_01",
 };
 
 /** "Midnight Alchemy" is shown as "Alchemy" where the expansion is already clear. */

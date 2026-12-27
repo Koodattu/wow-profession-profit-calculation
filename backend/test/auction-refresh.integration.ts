@@ -56,7 +56,7 @@ async function seedTestItems(itemIds: number[]): Promise<void> {
 
 function sourceWith(overrides: Partial<AuctionSource>): AuctionSource {
   return {
-    fetchCommodityAuctions: overrides.fetchCommodityAuctions ?? (async () => []),
+    fetchCommodityAuctions: overrides.fetchCommodityAuctions ?? (async () => ({ auctions: [] })),
     fetchRealmAuctions: overrides.fetchRealmAuctions ?? (async () => []),
   };
 }
@@ -74,7 +74,7 @@ describe.serial("auction refresh interface", () => {
       const source = sourceWith({
         async fetchCommodityAuctions() {
           if (shouldFail) throw new Error("fixture feed unavailable");
-          return [{ item: { id: TEST_ITEM_MIN }, quantity: 7, unit_price: 1234 }];
+          return { auctions: [{ item: { id: TEST_ITEM_MIN }, quantity: 7, unit_price: 1234 }] };
         },
       });
       const refresh = createAuctionRefreshModule({ source, realmHistoryIntervalHours: 6 });
@@ -111,7 +111,7 @@ describe.serial("auction refresh interface", () => {
       await seedTestItems([TEST_ITEM_MIN + 1]);
       let auctions: CommodityAuctionInput[] = [{ item: { id: TEST_ITEM_MIN + 1 }, quantity: 3, unit_price: 900 }];
       const refresh = createAuctionRefreshModule({
-        source: sourceWith({ fetchCommodityAuctions: async () => auctions }),
+        source: sourceWith({ fetchCommodityAuctions: async () => ({ auctions }) }),
         realmHistoryIntervalHours: 6,
       });
 

@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir, stat, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
+import { and, eq, lt, sql as sqlText } from "drizzle-orm";
 import type { TransactionSql } from "postgres";
 import { env } from "../config/env";
-import { sql } from "../db";
+import { db, sql } from "../db";
+import { historyFiles } from "../db/schema";
 import { historyColumns, publishHistoryFile, readHistoryFile, sources,
   type HistoryFile, type HistoryRecord, type HistorySource } from "./history-file";
 import { checkDailyCoverage } from "./price-history-archive";
@@ -144,6 +147,47 @@ export async function sealCompletedHistory() {
     for (const { day } of days) rows += await sealHistoryDay(source, day);
   }
   return rows;
+}
+
+const hourlySources = ["commodity_snapshots", "realm_snapshots"] as const;
+
+/**
+ * Drops hourly prices older than the given number of days. Daily summaries stay
+ * forever, among them the market days that market analysis reads instead.
+ *
+ * A dropped day leaves the catalog now and the disk on the next run, because a
+ * chart or a backup may still be reading its file.
+ */
+export async function thinHourlyHistory(keepDays: number, now = new Date()) {
+  const dayBefore = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+  const cutoff = dayBefore(keepDays);
+  const files = await db.select().from(historyFiles).where(lt(historyFiles.day, cutoff)).orderBy(historyFiles.day, historyFiles.source);
+
+  const cataloged = new Set(files.map((file) => file.digest));
+  let deleted = 0;
+  let bytes = 0;
+  for (const name of await readdir(env.HISTORY_ARCHIVE_DIR)) {
+    const [, source, day, digest] = /^([a-z_]+)-(\d{4}-\d{2}-\d{2})-([a-f0-9]{64})\.whi$/.exec(name) ?? [];
+    if (!source || !(hourlySources as readonly string[]).includes(source) || day! >= cutoff || cataloged.has(digest!)) continue;
+    const path = join(env.HISTORY_ARCHIVE_DIR, name);
+    bytes += (await stat(path)).size;
+    await unlink(path);
+    deleted++;
+  }
+
+  let days = 0;
+  for (const file of files) {
+    if (!(hourlySources as readonly string[]).includes(file.source)) continue;
+    await db.transaction(async (tx) => {
+      const daily = file.source === "commodity_snapshots" ? "commodity_daily" : "realm_daily";
+      const [summary] = await tx.execute(sqlText`SELECT EXISTS (SELECT FROM history_files WHERE source = ${daily} AND day = ${file.day}::date)
+        AND (${file.source} = 'realm_snapshots' OR EXISTS (SELECT FROM market_days WHERE market = 'commodity' AND day = ${file.day}::date AND moved IS NOT NULL)) AS found`);
+      if (!summary?.found) throw new Error(`No daily summary for ${file.source} on ${file.day}`);
+      await tx.delete(historyFiles).where(and(eq(historyFiles.source, file.source), eq(historyFiles.day, file.day)));
+    });
+    days++;
+  }
+  return { days, deleted, megabytes: Math.round(bytes / 1e6) };
 }
 
 export async function verifyIndexedHistory() {

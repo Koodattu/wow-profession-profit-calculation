@@ -2,13 +2,15 @@ import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { connectedRealms, realms } from "../db/schema";
+import { requestRegion } from "./validation";
 
 const realmRoutes = new Hono();
 
 // ─── GET / — List all realms grouped by connected realm ─────────────
 
 realmRoutes.get("/", async (c) => {
-  const region = c.req.query("region") || "eu";
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
 
   try {
     const crRows = await db.select({ id: connectedRealms.id }).from(connectedRealms).where(eq(connectedRealms.regionId, region));

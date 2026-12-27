@@ -25,7 +25,7 @@ services:
       dockerfile: backend/Dockerfile
     init: true
     restart: unless-stopped
-    environment:
+    environment: &backend-environment
       NODE_ENV: production
       BACKEND_PORT: 4111
       DATABASE_URL: ${APP_DATABASE_URL:-postgresql://wowtools:wowtools@db:5432/wowtools}
@@ -40,6 +40,7 @@ services:
       PRICE_READINESS_MAX_AGE_MINUTES: ${PRICE_READINESS_MAX_AGE_MINUTES:-90}
       RAW_SNAPSHOT_RETENTION_DAYS: ${RAW_SNAPSHOT_RETENTION_DAYS:-30}
       INDEXED_HISTORY: ${INDEXED_HISTORY:-false}
+      HOURLY_HISTORY_DAYS: ${HOURLY_HISTORY_DAYS:-}
       HISTORY_ARCHIVE_DIR: /archives
     volumes:
       - price_history_archives:/archives
@@ -48,7 +49,7 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:4111:4111"
-    healthcheck:
+    healthcheck: &backend-healthcheck
       test: ["CMD", "bun", "-e", "const response = await fetch('http://localhost:4111/api/health/ready'); process.exit(response.ok ? 0 : 1)"]
       interval: 10s
       timeout: 3s
@@ -62,6 +63,7 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4111}
+        FOREVER_URL: http://frontend-forever:3111
     init: true
     restart: unless-stopped
     environment:
@@ -71,6 +73,45 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:3111:3111"
+
+  # WoW Forever: the same code with its own database, reached through the retail site at /forever.
+  backend-forever:
+    profiles: ["app"]
+    image: wowtools-backend-forever:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    init: true
+    restart: unless-stopped
+    command: ["sh", "-c", "bun run create-database && exec bun run start"]
+    environment:
+      <<: *backend-environment
+      GAME: forever
+      DATABASE_URL: ${FOREVER_DATABASE_URL:-postgresql://${POSTGRES_USER:-wowtools}:${POSTGRES_PASSWORD:-wowtools}@db:5432/wowtools_forever}
+    volumes:
+      - forever_price_history_archives:/archives
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      <<: *backend-healthcheck
+      start_period: 90s
+
+  frontend-forever:
+    profiles: ["app"]
+    image: wowtools-frontend-forever:local
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_GAME: forever
+        API_URL: http://backend-forever:4111
+    init: true
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend-forever:4111
+    depends_on:
+      backend-forever:
+        condition: service_healthy
 
   db-backup:
     profiles: ["backup"]
@@ -87,6 +128,7 @@ services:
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
       - price_history_archives:/archives:ro
+      - forever_price_history_archives:/archives-forever:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
@@ -94,8 +136,12 @@ services:
         backup_stamp=$$(date -u +%Y%m%dT%H%M%SZ);
         pg_dump --host=db --username="$${POSTGRES_USER}" --dbname="$${POSTGRES_DB}"
         --format=custom --file="/backups/wowtools-$${backup_stamp}.dump" &&
-        tar --exclude='*.partial' -cf "/backups/price-history-$${backup_stamp}.tar" -C /archives .
+        tar --exclude='*.partial' -cf "/backups/price-history-$${backup_stamp}.tar" -C /archives . &&
+        pg_dump --host=db --username="$${POSTGRES_USER}" --dbname=wowtools_forever
+        --format=custom --file="/backups/wowtools-forever-$${backup_stamp}.dump" &&
+        tar --exclude='*.partial' -cf "/backups/price-history-forever-$${backup_stamp}.tar" -C /archives-forever .
 
 volumes:
   pgdata:
+  forever_price_history_archives:
   price_history_archives:

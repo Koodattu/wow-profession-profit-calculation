@@ -3,6 +3,7 @@
 .env.*
 node_modules
 .next
+.next-forever
 out
 build
 coverage

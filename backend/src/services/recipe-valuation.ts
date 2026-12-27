@@ -1,4 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
+import { game } from "../config/game";
 import { db } from "../db";
 import {
   items,
@@ -10,6 +11,7 @@ import {
   recipeSalvageTargets,
 } from "../db/schema";
 import { getCurrentItemMarkets, type MarketQuote } from "./current-market";
+import { vendorBuyPrice } from "./item-catalog";
 import { calculateGrossProfit } from "./profit-policy";
 import { getSalvagingRecipeConfigMap } from "./salvaging-config";
 
@@ -22,6 +24,8 @@ export interface ReagentValuation {
   quantity: number;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** A vendor sells it for less than the auction house, or nobody lists it. */
+  fromVendor?: boolean;
 }
 
 export interface RecipeCostValuation {
@@ -179,7 +183,9 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
       }
 
       const quote = quotes.get(selected.itemId);
-      const unitPrice = quote?.minPrice ?? null;
+      const vendorPrice = vendorBuyPrice(selected.itemId);
+      const fromVendor = vendorPrice !== null && vendorPrice <= (quote?.minPrice ?? Infinity);
+      const unitPrice = fromVendor ? vendorPrice : quote?.minPrice ?? null;
       const totalPrice = unitPrice === null ? null : unitPrice * slot.quantity;
       if (totalPrice === null) totalCost = null;
 
@@ -192,6 +198,7 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
         quantity: slot.quantity,
         unitPrice,
         totalPrice,
+        ...(fromVendor && { fromVendor }),
       });
       if (totalCost !== null && totalPrice !== null) totalCost += totalPrice;
     }
@@ -297,8 +304,9 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
       ? buildSalvageScenarios(recipe, outputs.rank1)
       : [
           buildScenario(recipe, 1, 1, valueReagents(recipe.id, 1), outputs.rank1),
-          buildScenario(recipe, 2, 2, valueReagents(recipe.id, 2), outputs.rank2),
-          buildScenario(recipe, 1, 2, valueReagents(recipe.id, 1), outputs.rank2),
+          // Forever has no crafting ranks.
+          ...(game.id === "forever" ? [] : [buildScenario(recipe, 2, 2, valueReagents(recipe.id, 2), outputs.rank2),
+            buildScenario(recipe, 1, 2, valueReagents(recipe.id, 1), outputs.rank2)]),
         ];
 
     return {

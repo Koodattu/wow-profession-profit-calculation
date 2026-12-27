@@ -19,9 +19,13 @@ const httpAdapter: ItemDetailAdapter = {
     ),
 };
 
+/** Realm prices are followed for items that professions use or make. */
+export const hasRealmHistory = (item: Item) => item.isReagent || item.isCraftedOutput;
+
 export function useItemDetail(item: Item, range: HistoryRange, adapter: ItemDetailAdapter = httpAdapter) {
   const realm = useSelectedRealm();
-  const needsRealm = item.marketType === "realm";
+  // Without a history of its own, an item only has daily figures over all realms.
+  const needsRealm = item.marketType === "realm" && hasRealmHistory(item);
   const connectedRealmId = needsRealm && realm.status === "ready" ? realm.selectedId : null;
   const historyKey = needsRealm && connectedRealmId === null ? null : `${item.id}:${range}:${connectedRealmId ?? "eu"}`;
   const [history, setHistory] = useState<{ key: string; data: PricePoint[] } | null>(null);

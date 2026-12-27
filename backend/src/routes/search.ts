@@ -5,6 +5,7 @@ import { items, recipes, professions } from "../db/schema";
 import { catalogItem } from "../services/item-catalog";
 import { withIcon } from "../services/item-summaries";
 import { getMarketAnalytics } from "../services/market-analytics";
+import { requestRegion } from "./validation";
 
 const searchRoutes = new Hono();
 
@@ -19,7 +20,8 @@ searchRoutes.get("/", async (c) => {
   if (!q) return c.json({ error: "Search query 'q' is required" }, 400);
   if (q.length > 100) return c.json({ error: "Search must be 100 characters or fewer" }, 400);
 
-  const region = c.req.query("region") || "eu";
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const words = q.trim().split(/\s+/).map(escapeLike);
   const matches = (column: AnyColumn) => and(...words.map((word) => ilike(column, `%${word}%`)));
   const prefixFirst = (column: AnyColumn) => sql`(${column} ILIKE ${`${escapeLike(q.trim())}%`}) DESC`;
@@ -40,7 +42,7 @@ searchRoutes.get("/", async (c) => {
       .orderBy(prefixFirst(items.name), items.name, items.qualityRank)
       .limit(200);
     // Names repeat across fifteen years of items. The traded one is usually meant.
-    const analytics = await getMarketAnalytics("eu");
+    const analytics = await getMarketAnalytics(region);
     const turnover = (id: number) => analytics?.stats.get(id)?.turnover ?? 0;
     matchedItems.sort((a, b) => turnover(b.id) - turnover(a.id));
 

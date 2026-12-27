@@ -8,7 +8,7 @@ import { getItemMarketHistory, isHistoryRange, type MarketHistoryType } from "..
 import { getItemInsights } from "../services/item-insights";
 import { withIcon } from "../services/item-summaries";
 import { getGearListings, getGearVariants, getListedPetNames } from "../services/gear-market";
-import { isDatabaseId } from "./validation";
+import { isDatabaseId, requestRegion } from "./validation";
 
 const itemRoutes = new Hono();
 
@@ -37,8 +37,10 @@ itemRoutes.get("/pets", async (c) => {
 itemRoutes.get("/:itemId/variants", async (c) => {
   const itemId = Number(c.req.param("itemId"));
   if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   try {
-    const result = await getGearVariants(itemId, c.req.query("pet"));
+    const result = await getGearVariants(itemId, c.req.query("pet"), region);
     c.header("Cache-Control", "public, max-age=30");
     return c.json(result);
   } catch (error) {
@@ -56,8 +58,10 @@ itemRoutes.get("/:itemId/listings", async (c) => {
     || !/^(base|[a-f0-9]{32})$/.test(variantKey) || !Number.isInteger(page) || page < 1 || page > 5_000) {
     return c.json({ error: "Invalid listing filters" }, 400);
   }
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   try {
-    const result = await getGearListings(itemId, realmId, variantKey, page);
+    const result = await getGearListings(itemId, realmId, variantKey, page, region);
     c.header("Cache-Control", "public, max-age=15");
     return c.json(result);
   } catch (error) {
@@ -99,10 +103,12 @@ itemRoutes.get("/:itemId", async (c) => {
 itemRoutes.get("/:itemId/insights", async (c) => {
   const itemId = Number(c.req.param("itemId"));
   if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   try {
     const [item] = await db.select({ name: items.name }).from(items).where(eq(items.id, itemId)).limit(1);
     if (!item) return c.json({ error: "Item not found" }, 404);
-    const insights = await getItemInsights("eu", itemId, item.name);
+    const insights = await getItemInsights(region, itemId, item.name);
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     return c.json(insights);
   } catch (error) {
@@ -119,8 +125,8 @@ itemRoutes.get("/:itemId/prices", async (c) => {
 
   const rangeQuery = c.req.query("range") || "24h";
   if (!isHistoryRange(rangeQuery)) return c.json({ error: "Invalid history range" }, 400);
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const typeQuery = c.req.query("type") || "auto";
   if (!["auto", "commodity", "realm"].includes(typeQuery)) return c.json({ error: "Invalid market history type" }, 400);
   const connectedRealmIdQuery = c.req.query("connectedRealmId");
@@ -145,8 +151,8 @@ itemRoutes.get("/:itemId/realm-prices", async (c) => {
   const itemId = Number(c.req.param("itemId"));
   if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
 
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
 
   try {
     const data = (await getCurrentRealmComparison(region, itemId)).map((row) => ({

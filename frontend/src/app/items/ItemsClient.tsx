@@ -6,6 +6,7 @@ import ItemTable from "@/components/ItemTable";
 import { Notice } from "@/components/Panel";
 import type { SortState } from "@/components/SortHeader";
 import { useItemBrowser } from "@/features/item-browser";
+import { BASE_PATH } from "@/lib/game";
 import { useLinkedHistoryRealm } from "@/lib/history-view";
 import { defaultSort, FILTER_KEYS, readMarketFilters } from "@/lib/market-filters";
 import MarketFilters from "./MarketFilters";
@@ -30,7 +31,7 @@ function writeLocation(changes: Record<string, string | null>, replace = false) 
     if (value === null) next.delete(key);
     else next.set(key, value);
   }
-  window.history[replace ? "replaceState" : "pushState"](null, "", `/items${next.size ? `?${next}` : ""}`);
+  window.history[replace ? "replaceState" : "pushState"](null, "", `${BASE_PATH}/items${next.size ? `?${next}` : ""}`);
 }
 
 export default function ItemsClient() {

@@ -2,19 +2,21 @@ import type { ReactNode } from "react";
 import Change from "@/components/Change";
 import Hint from "@/components/Hint";
 import Money from "@/components/Money";
-import type { ItemInsights } from "@/lib/api";
+import type { ItemInsights, Sales } from "@/lib/api";
+import { FOREVER } from "@/lib/game";
+import { hoursText, SELL_RATE_TIP, SELLS_IN_TIP, sellRateText, SOLD_TIP, soldText } from "@/lib/sales";
 
 const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /** Everything worth knowing about the price before opening a chart, in one line. */
 export default function ItemFacts({ insights }: { insights: ItemInsights }) {
-  const { stats, reversion, vendorSell } = insights;
-  if (!stats) return null;
+  const { stats, sales, reversion, vendorSell, vendorBuy } = insights;
+  if (!stats) return sales ? <dl className="panel flex flex-wrap items-stretch gap-y-2 px-1 py-2" aria-label="Price facts"><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></dl> : null;
   const realm = stats.market === "realm";
   const below = (stats.deviation ?? 0) < 0;
   return <dl className="panel flex flex-wrap items-stretch gap-y-2 px-1 py-2" aria-label="Price facts">
-    <Fact label={realm ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"} wide><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
+    <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"} wide><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
     <Fact label={<Hint title="Usual price" tip="Median daily price of the last 14 days.">Usual</Hint>}><Money value={stats.typical} /> <Change value={stats.deviation} /></Fact>
     <Fact label="Day"><Change value={stats.change1d} /></Fact>
     <Fact label="Week"><Change value={stats.change7d} /></Fact>
@@ -22,13 +24,22 @@ export default function ItemFacts({ insights }: { insights: ItemInsights }) {
     <Fact label="3 months"><Change value={stats.change90d} /></Fact>
     {stats.low30 !== null && stats.high30 !== null && <Fact label="30-day range"><Range low={stats.low30} high={stats.high30} price={stats.price} /></Fact>}
     <Fact label="Listed">{whole(stats.quantity)} <Change value={stats.supplyChange} neutral /></Fact>
-    {stats.movedPerDay !== null && <Fact label={<Hint title="Gone a day" tip="Units that leave the auction house in a day. Most are sold, some are cancelled or expire.">Gone a day</Hint>}>{whole(stats.movedPerDay)}</Fact>}
+    <SalesFacts sales={sales} soldPerDay={stats.movedPerDay} />
     {stats.turnover !== null && <Fact label="Gold a day"><Money value={stats.turnover} compact /></Fact>}
+    {vendorBuy !== null && <Fact label="Vendor sells for"><Money value={vendorBuy} /></Fact>}
     {vendorSell !== null && vendorSell > 0 && <Fact label="Vendor pays"><Money value={vendorSell} /></Fact>}
     {reversion && <Fact label={<Hint title={below ? "Below its usual price" : "Above its usual price"}
       tip={`${reversion.cases.toLocaleString("en-GB")} cases in the last four months where a commodity was this far from its usual price. On ordinary days: ${percent(reversion.normalRate)}.`}>
       {below ? "Resold at a profit within a week" : "Cheaper a week later"}</Hint>}><strong className={below ? "text-positive" : "text-negative"}>{percent(reversion.rate)}</strong></Fact>}
   </dl>;
+}
+
+function SalesFacts({ sales, soldPerDay }: { sales?: Sales | null; soldPerDay: number | null }) {
+  return <>
+    {soldPerDay !== null && <Fact label={<Hint title="Sold a day" tip={SOLD_TIP}>Sold a day</Hint>}>{soldText(soldPerDay)}</Fact>}
+    {sales?.sellRate != null && <Fact label={<Hint title="Sell rate" tip={SELL_RATE_TIP}>Sell rate</Hint>}>{sellRateText(sales.sellRate)}</Fact>}
+    {sales?.hours != null && <Fact label={<Hint title="Sells in" tip={SELLS_IN_TIP}>Sells in</Hint>}>{hoursText(sales.hours)}</Fact>}
+  </>;
 }
 
 function Fact({ label, children, wide = false }: { label: ReactNode; children: ReactNode; wide?: boolean }) {

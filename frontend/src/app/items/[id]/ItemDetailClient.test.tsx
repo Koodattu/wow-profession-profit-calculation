@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Item } from "@/lib/api";
 
@@ -10,7 +10,7 @@ vi.mock("next/navigation", async () => {
     () => window.location.search,
   )) };
 });
-vi.mock("@/features/item-detail", () => ({ useItemDetail: state.history }));
+vi.mock("@/features/item-detail", async (original) => ({ ...await original<typeof import("@/features/item-detail")>(), useItemDetail: state.history }));
 vi.mock("@/lib/selected-realm", () => ({ useSelectedRealm: () => ({ status: "ready", selectedId: 1, options: [{ id: 1, label: "Kazzak" }] }) }));
 vi.mock("./GearMarket", () => ({ default: () => <div>Current gear offers</div> }));
 vi.mock("@/app/HistoryLineChart", () => ({ default: () => <div>History chart</div> }));
@@ -43,15 +43,16 @@ test.each(["https://other.test", "//other.test", "/recipes/101/../../other", "/c
   expect(screen.getByRole("link", { name: "← Back to market" })).toHaveAttribute("href", "/items");
 });
 
-test("loads history only when requested and explains absent non-profession history", () => {
+test("loads history only when requested and offers daily figures for items professions do not use", () => {
   state.history.mockReturnValue({ status: "ready", connectedRealmId: 1, prices: [] });
   render(<ItemDetailClient item={item} />);
   expect(state.history).not.toHaveBeenCalled();
   expect(screen.getByText("Current gear offers")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Price history" }));
   expect(state.history).toHaveBeenCalled();
-  expect(screen.getByRole("heading", { name: /Price history/ })).toBeVisible();
-  expect(screen.getByText(/Price history is kept for profession items only/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Price history · EU realms" })).toBeVisible();
+  expect(within(screen.getByRole("group", { name: "History range" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["6m", "1y", "All"]);
+  expect(screen.getByText(/Daily prices show up here after two days/)).toBeVisible();
   expect(screen.getByText("Current gear offers")).not.toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Buyout listings" }));
   expect(screen.getByText("Current gear offers")).toBeVisible();

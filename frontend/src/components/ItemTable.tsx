@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 import type { ItemWithPrice } from "@/lib/api";
+import { FOREVER } from "@/lib/game";
 import { compactGold } from "@/lib/money";
+import { SELL_RATE_TIP, sellRateText, SOLD_TIP, soldText } from "@/lib/sales";
 import Change from "./Change";
 import Hint from "./Hint";
 import ItemLink from "./ItemLink";
@@ -15,8 +17,8 @@ const HIDDEN_TYPES = new Set(["Non-equippable", "NON_EQUIP"]);
 const typeName = (item: ItemWithPrice) => [item.itemSubclass ?? item.itemClass, item.inventoryType].filter((value) => value && !HIDDEN_TYPES.has(value)).join(", ");
 
 const COLUMNS: ReadonlyArray<{ name: string; label: string; tip?: string }> = [
-  { name: "price", label: "Price", tip: "Cheapest listing now. Commodities are EU-wide, other items are from your realm." },
-  { name: "typical", label: "Usual", tip: "Median daily price of the last 14 days. Realm items use the median across EU realms." },
+  { name: "price", label: "Price", tip: FOREVER ? "Cheapest listing now." : "Cheapest listing now. Commodities are EU-wide, other items are from your realm." },
+  { name: "typical", label: "Usual", tip: FOREVER ? "Median daily price of the last 14 days." : "Median daily price of the last 14 days. Realm items use the median across EU realms." },
   { name: "usual", label: "Vs usual", tip: "How far the price is from its usual level." },
   { name: "day", label: "Day" },
   { name: "week", label: "Week" },
@@ -25,11 +27,13 @@ const COLUMNS: ReadonlyArray<{ name: string; label: string; tip?: string }> = [
   { name: "spark", label: "30 days" },
   { name: "quantity", label: "Listed", tip: "Units for sale now." },
   { name: "supply", label: "Supply", tip: "Units listed against the last 14 days." },
-  { name: "sold", label: "Gone a day", tip: "Units that leave the auction house in a day. Most are sold, some are cancelled or expire." },
-  { name: "turnover", label: "Gold a day", tip: "Units gone a day at the usual price." },
+  { name: "sold", label: "Sold a day", tip: SOLD_TIP },
+  { name: "sellrate", label: "Sell rate", tip: SELL_RATE_TIP },
+  { name: "turnover", label: "Gold a day", tip: "Units sold a day at the usual price." },
 ];
 const UNSORTED = new Set(["typical", "spark"]);
 const UNTRACKED = new Set(["price", "typical", "usual", "quantity"]);
+const SALES = new Set(["sold", "sellrate"]);
 const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
 
 /** Shared by Market and Watchlist: one item a line, every number in its own sortable column. */
@@ -43,8 +47,9 @@ export default function ItemTable({ items, sort, onSort, href, label, extra }: {
 }) {
   // Gear and most collectibles have no recorded history, so a page of them needs no empty columns.
   const tracked = items.some((item) => item.stats);
-  const columns = tracked ? COLUMNS : COLUMNS.filter(({ name }) => UNTRACKED.has(name));
-  return <table className={`grid-table sticky-head ${tracked ? "min-w-[1240px]" : ""}`} aria-label={label}>
+  const sold = tracked || items.some((item) => item.sales);
+  const columns = tracked ? COLUMNS : COLUMNS.filter(({ name }) => UNTRACKED.has(name) || (sold && SALES.has(name)));
+  return <table className={`grid-table sticky-head ${tracked ? "min-w-[1310px]" : ""}`} aria-label={label}>
     <thead><tr>
       <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
       <SortHeader label="Item" name="name" sort={sort} onSort={onSort} first="asc" numeric={false} />
@@ -54,14 +59,15 @@ export default function ItemTable({ items, sort, onSort, href, label, extra }: {
         ? <th key={name} scope="col" className={name === "spark" ? "" : "num"}>{tip ? <Hint title={title} tip={tip}>{title}</Hint> : title}</th>
         : <SortHeader key={name} label={title} name={name} tip={tip} sort={sort} onSort={onSort} />)}
     </tr></thead>
-    <tbody>{items.map((item) => <Row key={item.id} item={item} href={href(item)} extra={extra?.cell(item)} tracked={tracked} />)}</tbody>
+    <tbody>{items.map((item) => <Row key={item.id} item={item} href={href(item)} extra={extra?.cell(item)} tracked={tracked} sold={sold} />)}</tbody>
   </table>;
 }
 
-function Row({ item, href, extra, tracked }: { item: ItemWithPrice; href: string; extra: ReactNode; tracked: boolean }) {
-  const { stats, latestPrice } = item;
+function Row({ item, href, extra, tracked, sold }: { item: ItemWithPrice; href: string; extra: ReactNode; tracked: boolean; sold: boolean }) {
+  const { stats, sales, latestPrice } = item;
+  const soldPerDay = stats?.movedPerDay ?? sales?.soldPerDay;
   const quantity = latestPrice?.totalQuantity;
-  const usual = stats?.typical ?? (item.marketType === "realm" ? item.regionLatestPrice?.medianPrice : null);
+  const usual = stats?.typical ?? (item.marketType === "realm" && !FOREVER ? item.regionLatestPrice?.medianPrice : null);
   const deviation = item.marketType === "realm" ? latestPrice && usual ? latestPrice.minPrice / usual - 1 : null : stats?.deviation;
   return <tr>
     <td className="px-1"><WatchButton itemId={item.id} name={item.name} /></td>
@@ -77,8 +83,9 @@ function Row({ item, href, extra, tracked }: { item: ItemWithPrice; href: string
     <td className="num"><Change value={stats?.change90d} /></td>
     <td>{stats && <Sparkline values={stats.spark} width={88} />}</td></>}
     <td className="num">{quantity == null ? <span className="text-muted">–</span> : whole(quantity)}</td>
-    {tracked && <><td className="num"><Change value={stats?.supplyChange} neutral /></td>
-    <td className="num">{stats?.movedPerDay == null ? <span className="text-muted">–</span> : whole(stats.movedPerDay)}</td>
-    <td className="num">{stats?.turnover == null ? <span className="text-muted">–</span> : <>{compactGold(stats.turnover)}<span className="text-(--gold)">g</span></>}</td></>}
+    {tracked && <td className="num"><Change value={stats?.supplyChange} neutral /></td>}
+    {sold && <><td className="num">{soldPerDay == null ? <span className="text-muted">–</span> : soldText(soldPerDay)}</td>
+    <td className="num">{sales?.sellRate == null ? <span className="text-muted">–</span> : sellRateText(sales.sellRate)}</td></>}
+    {tracked && <td className="num">{stats?.turnover == null ? <span className="text-muted">–</span> : <>{compactGold(stats.turnover)}<span className="text-(--gold)">g</span></>}</td>}
   </tr>;
 }

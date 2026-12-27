@@ -103,7 +103,7 @@ describe.serial("incremental current market", () => {
     await db.insert(regions).values({ id: region, name: "Write test", apiHost: "invalid.local", oauthHost: "invalid.local" });
     let auctions: RealmAuctionInput[] = [{ id: 42, item: { id: item, bonus_lists: [2100002000] }, buyout: 100, quantity: 1 }];
     const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, source: {
-      fetchCommodityAuctions: async () => [], fetchRealmAuctions: async () => auctions,
+      fetchCommodityAuctions: async () => ({ auctions: [] }), fetchRealmAuctions: async () => auctions,
     } });
     await refresh.refreshRealm(region, 123, new Set());
     const [original] = await sql`SELECT v.id,v.variant_key FROM realm_variants v JOIN realm_latest l ON l.variant_id=v.id WHERE l.region_id=${region}`;
@@ -177,7 +177,7 @@ describe.serial("incremental current market", () => {
       { id: 1, item: { id: item + 1, bonus_lists: [1, 2] }, buyout: 200, quantity: 2, time_left: "LONG" },
     ];
     const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, now: () => now, source: {
-      fetchCommodityAuctions: async () => commodities, fetchRealmAuctions: async () => auctions,
+      fetchCommodityAuctions: async () => ({ auctions: commodities }), fetchRealmAuctions: async () => auctions,
     } });
     await refresh.refreshCommodities(region);
     await refresh.refreshRealm(region, 123, new Set([item + 1]));

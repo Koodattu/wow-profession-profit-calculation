@@ -1,9 +1,10 @@
+import { BASE_PATH, FOREVER, marketRegion } from "@/lib/game";
 import type { HistoryRange } from "@/lib/time-ranges";
 
 const API_BASE =
   typeof window === "undefined"
     ? process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4111"
-    : process.env.NEXT_PUBLIC_API_URL || "http://localhost:4111";
+    : FOREVER ? BASE_PATH : process.env.NEXT_PUBLIC_API_URL || "http://localhost:4111";
 
 // --- Types ---
 
@@ -48,6 +49,16 @@ export interface ItemStats {
   spark: (number | null)[];
 }
 
+/** What became of the listings that ended in the last two weeks. */
+export interface Sales {
+  sold: number;
+  ended: number;
+  sellRate: number | null;
+  soldPerDay: number;
+  price: number | null;
+  hours: number | null;
+}
+
 export interface ItemSummary {
   id: number;
   name: string;
@@ -84,6 +95,8 @@ export interface Sector {
 
 export interface MarketOverview {
   observedAt: string | null;
+  /** Days of prices collected so far. */
+  days: number;
   sectors: Sector[];
   movers: Record<MoverPeriod, { up: MarketRow[]; down: MarketRow[] }> | null;
   dips: DipRow[];
@@ -100,7 +113,37 @@ export interface MarketTiming {
 }
 
 export interface TrackRecord { from: number; to: number; cases: number; rate: number; normalRate: number }
-export interface CommodityFlips { dips: DipRow[]; spikes: SpikeRow[]; record: { dips: TrackRecord[]; spikes: TrackRecord[] } | null }
+export interface CommodityFlips { days: number; dips: { rows: DipRow[]; choices: FlipChoices | null }; spikes: { rows: SpikeRow[]; choices: FlipChoices | null }; record: { dips: TrackRecord[]; spikes: TrackRecord[] } | null }
+
+export interface TimeFlipRow extends MarketRow {
+  /** Server hours. */
+  buyHour: number;
+  sellHour: number;
+  buyPrice: number;
+  sellPrice: number;
+  profitPerUnit: number;
+  units: number;
+  profit: number;
+  roi: number;
+  wins: number;
+  days: number;
+  /** 24 server hours against the day's average price. */
+  profile: number[];
+}
+
+export interface GearFlip {
+  item: ItemSummary;
+  suffix: string | null;
+  buyPrice: number;
+  sellPrice: number;
+  usual: number;
+  competing: number;
+  profit: number;
+  roi: number;
+  sales: Sales;
+}
+
+export interface Ending { suffix: string; items: number; sold: number; soldPerDay: number; sellRate: number; premium: number | null }
 
 export type FlipDirection = "to" | "from";
 export interface RealmFlip {
@@ -116,6 +159,7 @@ export interface RealmFlip {
   roi: number;
   itemLevel: number | null;
   pet: PetVersion | null;
+  sales?: Sales | null;
 }
 
 export interface CraftOpportunity {
@@ -148,8 +192,10 @@ export interface RecipeLink {
 
 export interface ItemInsights {
   stats: ItemStats | null;
+  sales?: Sales | null;
   reversion: TrackRecord | null;
   vendorSell: number | null;
+  vendorBuy: number | null;
   ranks: Array<ItemSummary & { price: number | null }>;
   craftedBy: RecipeLink[];
   usedIn: RecipeLink[];
@@ -165,6 +211,8 @@ export interface ReagentCost {
   quantity: number;
   unitPrice: number | null;
   totalPrice: number | null;
+  /** Bought from a vendor, not the auction house. */
+  fromVendor?: boolean;
 }
 
 export interface RecipeCostResult {
@@ -258,6 +306,7 @@ export interface ItemWithPrice {
   name: string;
   icon?: string | null;
   stats?: ItemStats | null;
+  sales?: Sales | null;
   itemQuality: number | null;
   qualityRank: number | null;
   isReagent: boolean;
@@ -347,6 +396,9 @@ export interface GearVariant {
   modifiers: { type: number; value: number }[];
   pet: PetVersion | null;
   itemLevel: number | null;
+  /** Random suffix of a Forever item, such as "of the Bear". */
+  suffix?: string | null;
+  sales?: Sales | null;
   upgrade: { group: number; level: number; max: number; name?: string; fullName?: string; seasonId?: number } | null;
   tags: string[];
   stats: { id: number; name: string }[];
@@ -397,7 +449,7 @@ export interface ConnectedRealmGroup {
 }
 
 export interface MarketSummary {
-  region: "eu";
+  region: string;
   itemCount: number;
   commodityCount: number;
   realmItemCount: number;
@@ -419,7 +471,9 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(path: string): Promise<T> {
+async function apiFetch<T>(requested: string): Promise<T> {
+  // Retail has one region, which is the backend's default. Forever has one per auction house.
+  const path = FOREVER ? `${requested}${requested.includes("?") ? "&" : "?"}region=${marketRegion()}` : requested;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error("Request timed out")), 15_000);
   try {
@@ -435,7 +489,7 @@ async function apiFetch<T>(path: string): Promise<T> {
 }
 
 function qs(params: Record<string, string | undefined>): string {
-  const entries = Object.entries(params).filter((entry): entry is [string, string] => entry[1] !== undefined);
+  const entries = Object.entries(params).filter((entry): entry is [string, string] => entry[1] !== undefined && !(FOREVER && entry[0] === "region"));
   if (entries.length === 0) return "";
   return "?" + new URLSearchParams(entries).toString();
 }
@@ -534,12 +588,48 @@ export function fetchMarketTiming(sector: string): Promise<MarketTiming> {
   return apiFetch(`/api/market/timing${qs({ sector })}`);
 }
 
-export function fetchCommodityFlips(): Promise<CommodityFlips> {
-  return apiFetch("/api/market/dips");
+export interface FilterChoice { value: string; count: number }
+
+/** Kinds of item a list of flips can be narrowed down to. */
+export interface FlipChoices {
+  categories: FilterChoice[];
+  subcategories: FilterChoice[];
+  slots: FilterChoice[];
+  rarities: FilterChoice[];
 }
 
-export function fetchRealmFlips(connectedRealmId: number, direction: FlipDirection, kind?: string, budget?: number): Promise<RealmFlip[]> {
-  return apiFetch(`/api/market/realm-flips${qs({ connectedRealmId: String(connectedRealmId), direction, kind, budget: budget?.toString() })}`);
+/** The budget is in copper. */
+export type FlipFilterQuery = Partial<Record<"category" | "subcategory" | "slot" | "rarity" | "budget", string>>;
+
+export function fetchCommodityFlips(filters: FlipFilterQuery): Promise<CommodityFlips> {
+  return apiFetch(`/api/market/dips${qs(filters)}`);
+}
+
+export function fetchTimeFlips(filters: FlipFilterQuery): Promise<{ days: number; flips: TimeFlipRow[]; choices: FlipChoices | null }> {
+  return apiFetch(`/api/market/time-flips${qs(filters)}`);
+}
+
+export function fetchGearFlips(filters: FlipFilterQuery): Promise<{ days: number; flips: GearFlip[]; choices: FlipChoices | null; endings: Ending[] }> {
+  return apiFetch(`/api/market/gear-flips${qs(filters)}`);
+}
+
+export function fetchRealmFlips(connectedRealmId: number, direction: FlipDirection, kind: string | undefined, filters: FlipFilterQuery): Promise<{ rows: RealmFlip[]; choices: FlipChoices | null }> {
+  return apiFetch(`/api/market/realm-flips${qs({ connectedRealmId: String(connectedRealmId), direction, kind, ...filters })}`);
+}
+
+export interface MarketPoint { day: string; value: number; units: number; items: number; traded: number | null }
+
+/** One kind of item: a category, or a subcategory of the chosen one. */
+export interface MarketType extends Omit<MarketPoint, "day"> {
+  category: string | null;
+  subcategory?: string | null;
+  change7d: number | null;
+  change30d: number | null;
+  spark: (number | null)[];
+}
+
+export function fetchMarketTotals(query: Partial<Record<"type" | "category" | "subcategory" | "rarity", string>>): Promise<{ points: MarketPoint[]; types: MarketType[] }> {
+  return apiFetch(`/api/market/totals${qs(query)}`);
 }
 
 export function fetchBestCrafts(connectedRealmId: number): Promise<CraftOpportunity[]> {

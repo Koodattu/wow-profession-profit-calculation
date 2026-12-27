@@ -27,7 +27,7 @@ test("bundled eras classify subsequently discovered auctions without assuming un
   await sql`INSERT INTO connected_realms (id, region_id) VALUES (${fixtureRealm}, 'eu')`;
   expect(await ensureItemExpansions()).toBe("already-present");
   const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, source: {
-    fetchCommodityAuctions: async () => [],
+    fetchCommodityAuctions: async () => ({ auctions: [] }),
     fetchRealmAuctions: async () => expected.map(([id]) => ({ id, item: { id }, quantity: 1, buyout: 10000 })),
   } });
   await refresh.refreshRealm("eu", fixtureRealm, new Set());

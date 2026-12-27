@@ -13,7 +13,8 @@ const { default: app } = await import("../src/app");
 const { getMarketHistories } = await import("../src/services/market-history");
 const { aggregateDailyPrices } = await import("../src/services/price-maintenance");
 const { packRealmHistory } = await import("../src/services/realm-history-storage");
-const { convertLegacyHistory, restoreHistoryDay, sealHistoryDay, verifyIndexedHistory } = await import("../src/services/indexed-history");
+const { completeMarketDays } = await import("../src/services/market-days");
+const { convertLegacyHistory, restoreHistoryDay, sealHistoryDay, thinHourlyHistory, verifyIndexedHistory } = await import("../src/services/indexed-history");
 const { createRecipeHistoryModule } = await import("../src/services/recipe-history");
 const { createAuctionRefreshModule } = await import("../src/services/auction-refresh");
 const { sources } = await import("../src/services/history-file");
@@ -25,10 +26,12 @@ const item = 1999999901;
 const batchDay = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10);
 const batchItems = [item + 2, item + 3, item + 4, item + 5, item + 6];
 const refreshRegion = "indexed-refresh";
+const oldDay = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10);
 const previous = await sql`SELECT last_success_at::text FROM sync_jobs WHERE name='quantity-weighted-rollups'`;
 
 afterAll(async () => {
-  await sql`DELETE FROM history_files WHERE day IN (${day}::date,${legacyDay}::date,${refreshDay}::date,${batchDay}::date)`;
+  await sql`DELETE FROM history_files WHERE day IN (${day}::date,${legacyDay}::date,${refreshDay}::date,${batchDay}::date,${oldDay}::date)`;
+  await sql`DELETE FROM market_days WHERE day=${oldDay}::date`;
   for (const table of ["commodity_latest", "commodity_snapshots", "commodity_daily", "auction_sync_runs"]) {
     await sql`DELETE FROM ${sql(table)} WHERE region_id=${refreshRegion}`;
   }
@@ -163,7 +166,7 @@ test("a refresh survives interrupted publication, concurrent retries and reopeni
     now: () => time, realmHistoryIntervalHours: 1,
     source: {
       fetchRealmAuctions: async () => [],
-      fetchCommodityAuctions: async () => [{ item: { id }, unit_price: price, quantity: 3 }],
+      fetchCommodityAuctions: async () => ({ auctions: [{ item: { id }, unit_price: price, quantity: 3 }] }),
     },
   });
   const prices = async () => (await getMarketHistories({
@@ -236,4 +239,33 @@ test("large pooled reads combine sealed and live hours, including partially cach
   for (const id of subset) expect(cold.get(id)).toEqual(expected.get(id));
   expect(await pooled(batchItems)).toEqual(expected);
   expect(await restoreHistoryDay(batchDay)).toBe(11040);
+}, 30000);
+
+test("old hourly prices leave a day summary behind and their files go one run later", async () => {
+  await sql`INSERT INTO items (id,name) VALUES (${item},'Fixture') ON CONFLICT DO NOTHING`;
+  await sql`INSERT INTO commodity_snapshots (item_id,region_id,snapshot_time,min_price,avg_price,total_quantity,total_value)
+    SELECT ${item},'eu',${oldDay}::date AT TIME ZONE 'UTC' + h * interval '1 hour', 100 + h, 100 + h, 1000 - 10 * h, (100 + h) * (1000 - 10 * h)
+    FROM generate_series(0,23) h`;
+  await sql`INSERT INTO realm_snapshots (item_id,region_id,connected_realm_id,snapshot_time,min_buyout,avg_buyout,total_quantity,total_value)
+    VALUES (${item},'eu',1,${oldDay}::date AT TIME ZONE 'UTC',500,500,1,500)`;
+  await sql`DELETE FROM sync_jobs WHERE name='quantity-weighted-rollups'`;
+  await aggregateDailyPrices();
+  for (const source of sources) await sealHistoryDay(source, oldDay);
+  const files = async () => (await readdir(directory)).filter((name) => name.includes(oldDay)).map((name) => name.split("-")[0]!).sort();
+  const daily = () => request("type=commodity&range=6m");
+  const before = await daily();
+
+  // Hourly prices stay until their day has been summed up.
+  await expect(thinHourlyHistory(35)).rejects.toThrow("No daily summary for commodity_snapshots");
+  await completeMarketDays();
+  // Files that earlier tests left out of the catalog go here.
+  expect(await thinHourlyHistory(41)).toMatchObject({ days: 0 });
+  expect(await thinHourlyHistory(35)).toMatchObject({ days: 2, deleted: 0 });
+  expect(await files()).toEqual([...sources].sort());
+  // 10 fewer units every hour are 240 a day. The middle of 100 to 123 is 111.5.
+  const [summary] = await sql`SELECT item_ids, prices, quantities, moved FROM market_days WHERE region_id='eu' AND market='commodity' AND day=${oldDay}::date`;
+  expect(summary).toMatchObject({ item_ids: [item], prices: [111.5], quantities: [885], moved: [240] });
+  expect(await thinHourlyHistory(35)).toMatchObject({ days: 0, deleted: 2 });
+  expect(await files()).toEqual(["commodity_daily", "realm_daily"]);
+  expect(await daily()).toEqual(before);
 }, 30000);

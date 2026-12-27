@@ -1,6 +1,6 @@
 # Copper
 
-Copper models EU Retail auction markets and profession recipes for price comparison and crafting valuation.
+Copper models EU auction markets and profession recipes for price comparison and crafting valuation. It covers two games, Retail and WoW Forever, as separate instances that share no items, recipes or prices.
 
 ## Language
 
@@ -11,6 +11,10 @@ _Avoid_: Latest prices, current snapshot
 **Market Quote**:
 A current price and availability summary for one item in one market scope: either EU commodities or a single connected realm.
 _Avoid_: Price, market value
+
+**Auction House** (WoW Forever):
+One of the four EU markets collected: Alliance or Horde, on Normal or PvP. Forever has no realms, so each house is a region of its own with its own commodities and items.
+_Avoid_: Realm, server
 
 **Selected Realm Quote**:
 The Market Quote for a realm-specific item in the user’s selected connected realm. A missing Selected Realm Quote remains missing rather than falling back to a regional estimate.
@@ -23,6 +27,26 @@ _Avoid_: EU average, region price
 **Usual Price**:
 The median daily price of a commodity over the last 14 days. Deviations, flips and price movements are measured against it.
 _Avoid_: Average price, fair value
+
+**Listing Outcome**:
+How a listing that is gone ended: sold, expired or cancelled. Blizzard never publishes this, so it is worked out from two consecutive Market Observations and counted in units per item and day.
+_Avoid_: Sale, transaction
+
+**Sell Rate**:
+The share of units that sold among all units whose listing ended in the last two weeks.
+_Avoid_: Success rate, demand
+
+**Ending** (WoW Forever):
+The random suffix of a piece of gear, such as "of the Bear". Two endings of one item are different versions with their own price and Sell Rate.
+_Avoid_: Enchantment, bonus
+
+**Market Day**:
+The usual lowest price, average units listed and units sold of every item in one region, market and UTC day. Kept for good.
+_Avoid_: Snapshot, rollup
+
+**Listed Value**:
+Every listed unit at its item's lowest price. A floor for what the listings ask, not what they are worth.
+_Avoid_: Market cap, turnover
 
 **Recipe Valuation**:
 The set of Recipe Scenarios for one profession recipe in a market scope. It excludes auction fees and profession-stat effects unless explicitly stated.

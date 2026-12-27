@@ -19,3 +19,12 @@ battle pet names from Undermine Exchange's generated public mainline catalogs.
 Source URLs and SHA-256 source checksums are embedded in the compressed file.
 Refresh it from `backend/` with `bun run update-item-catalog`. World of Warcraft
 game data originates with Blizzard Entertainment.
+
+# WoW Forever items and recipes
+
+`forever-item-catalog.json.gz` holds the same item fields for WoW Forever, plus
+name suffixes and vendor purchase prices. `forever-professions.json.gz` holds its
+recipes. Both combine Undermine Exchange's generated public catalogs, client data
+tables from [wago.tools](https://wago.tools) and the Blizzard API. Refresh them from
+`backend/` with `GAME=forever bun run update-item-catalog`, then
+`GAME=forever bun run update-forever-professions`.

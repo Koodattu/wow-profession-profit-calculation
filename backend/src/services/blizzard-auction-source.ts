@@ -1,3 +1,4 @@
+import { getRegion, type AuctionHouse } from "../config/regions";
 import type { AuctionSource, CommodityAuctionInput, RealmAuctionInput } from "./auction-refresh";
 import { blizzardClient } from "./blizzard";
 
@@ -9,20 +10,24 @@ interface RealmAuctionResponse {
   auctions: RealmAuctionInput[];
 }
 
+const houseEndpoint = (house: AuctionHouse) => `/data/wow/ruleset/${house.rulesetId}/auctions/${house.id}`;
+
 export const blizzardAuctionSource: AuctionSource = {
   async fetchCommodityAuctions(regionId) {
-    const data = await blizzardClient.get<CommodityResponse>(
+    const { auctionHouse } = getRegion(regionId);
+    const { data, changedAt } = await blizzardClient.getDated<CommodityResponse>(
       regionId,
-      "/data/wow/auctions/commodities",
+      auctionHouse ? `${houseEndpoint(auctionHouse)}/commodities` : "/data/wow/auctions/commodities",
       "dynamic",
     );
-    return data.auctions;
+    return { auctions: data.auctions, publishedAt: changedAt };
   },
 
   async fetchRealmAuctions(regionId, connectedRealmId) {
+    const { auctionHouse } = getRegion(regionId);
     const data = await blizzardClient.get<RealmAuctionResponse>(
       regionId,
-      `/data/wow/connected-realm/${connectedRealmId}/auctions`,
+      auctionHouse ? houseEndpoint(auctionHouse) : `/data/wow/connected-realm/${connectedRealmId}/auctions`,
       "dynamic",
     );
     return data.auctions;

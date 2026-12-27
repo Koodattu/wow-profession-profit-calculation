@@ -71,7 +71,7 @@ export default function GlobalSearch() {
   }
 
   const show = open && query !== "";
-  return <div className="relative min-w-0 flex-1 lg:ml-auto lg:max-w-96">
+  return <div className="relative min-w-0 flex-1 max-sm:order-1 max-sm:basis-[70%] lg:ml-auto lg:max-w-96">
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Zm3.6-1.4L14.5 14.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
     <input ref={input} type="search" role="combobox" aria-label="Search items and recipes" aria-expanded={show} aria-controls={listId} aria-autocomplete="list"
       aria-activedescendant={show && active >= 0 ? `${listId}-${active}` : undefined} autoComplete="off" spellCheck={false} maxLength={100}

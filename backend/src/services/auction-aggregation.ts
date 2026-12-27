@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import { game } from "../config/game";
+
+// Forever marks where an item dropped, which changes nothing about the item.
+const KEEP_SOURCE = game.id !== "forever";
+const SOURCE_MODIFIER = 28;
 
 export interface PriceEntry {
   price: number;
@@ -89,9 +94,11 @@ export function summarizePrices(entries: PriceEntry[]): PriceSummary | null {
 
 export function normalizeRealmVariant(item: RealmAuctionIdentity): NormalizedRealmVariant {
   const bonusLists = [...(item.bonus_lists ?? [])].sort((a, b) => a - b);
-  const modifiers = [...(item.modifiers ?? [])].sort((a, b) => a.type - b.type || a.value - b.value);
+  const modifiers = (item.modifiers ?? [])
+    .filter((modifier) => KEEP_SOURCE || modifier.type !== SOURCE_MODIFIER)
+    .sort((a, b) => a.type - b.type || a.value - b.value);
   const identity = {
-    context: item.context ?? null,
+    context: (KEEP_SOURCE ? item.context : null) ?? null,
     bonusLists,
     modifiers,
     petBreedId: item.pet_breed_id ?? null,

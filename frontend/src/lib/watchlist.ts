@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { storageKey } from "./game";
 
-const STORAGE_KEY = "copper-watchlist-v1";
+const STORAGE_KEY = storageKey("watchlist-v1");
 export const MAX_WATCHED = 200;
 
 export interface WatchedItem {

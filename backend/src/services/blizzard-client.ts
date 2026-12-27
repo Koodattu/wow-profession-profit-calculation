@@ -23,6 +23,8 @@ export interface BlizzardClient {
     namespace: BlizzardNamespace,
     params?: Record<string, string>,
   ): Promise<T>;
+  /** The same, with the time Blizzard last changed the answer. */
+  getDated<T>(regionId: string, endpoint: string, namespace: BlizzardNamespace, params?: Record<string, string>): Promise<{ data: T; changedAt: Date | null }>;
   getAllPages<T>(regionId: string, endpoint: string, namespace: BlizzardNamespace): Promise<T[]>;
 }
 
@@ -149,15 +151,15 @@ export function createBlizzardClient(dependencies: BlizzardClientDependencies): 
     });
   }
 
-  async function get<T>(
+  async function getDated<T>(
     regionId: string,
     endpoint: string,
     namespace: BlizzardNamespace,
     params?: Record<string, string>,
-  ): Promise<T> {
+  ): Promise<{ data: T; changedAt: Date | null }> {
     const region = getRegion(regionId);
     const url = new URL(`https://${region.apiHost}${endpoint}`);
-    url.searchParams.set("namespace", `${namespace}-${regionId}`);
+    url.searchParams.set("namespace", namespace === "static" ? region.staticNamespace : region.dynamicNamespace);
     url.searchParams.set("locale", region.locale);
     for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, value);
 
@@ -172,8 +174,11 @@ export function createBlizzardClient(dependencies: BlizzardClientDependencies): 
     }
 
     if (!result.response.ok) throw new BlizzardHttpError(result.response.status, `GET ${endpoint}`, result.response.statusText);
-    return result.data as T;
+    const changedAt = Date.parse(result.response.headers.get("Last-Modified") ?? "");
+    return { data: result.data as T, changedAt: Number.isNaN(changedAt) ? null : new Date(changedAt) };
   }
+
+  const get: BlizzardClient["get"] = async <T>(...request: Parameters<BlizzardClient["get"]>) => (await getDated<T>(...request)).data;
 
   async function getAllPages<T>(regionId: string, endpoint: string, namespace: BlizzardNamespace): Promise<T[]> {
     const results: T[] = [];
@@ -187,5 +192,5 @@ export function createBlizzardClient(dependencies: BlizzardClientDependencies): 
     }
   }
 
-  return { get, getAllPages };
+  return { get, getDated, getAllPages };
 }

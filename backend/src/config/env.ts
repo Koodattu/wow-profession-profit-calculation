@@ -13,13 +13,16 @@ function required(key: string): string {
   return value;
 }
 
-function positiveInteger(key: string, fallback: number): number {
+function positiveInteger(key: string, fallback: number, min = 1): number {
   const value = Number(process.env[key] ?? fallback);
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${key} must be a positive integer`);
+  if (!Number.isInteger(value) || value < min) {
+    throw new Error(min === 1 ? `${key} must be a positive integer` : `${key} must be an integer of at least ${min}`);
   }
   return value;
 }
+
+/** Charts show hourly prices for 30 days, and weekly patterns need every weekday four times. */
+const MIN_HOURLY_DAYS = 32;
 
 export const env = {
   BLIZZARD_CLIENT_ID: required("BLIZZARD_CLIENT_ID"),
@@ -34,6 +37,8 @@ export const env = {
   PRICE_STALE_AFTER_MINUTES: positiveInteger("PRICE_STALE_AFTER_MINUTES", 55),
   PRICE_READINESS_MAX_AGE_MINUTES: positiveInteger("PRICE_READINESS_MAX_AGE_MINUTES", 90),
   RAW_SNAPSHOT_RETENTION_DAYS: positiveInteger("RAW_SNAPSHOT_RETENTION_DAYS", 30),
+  /** Days of hourly prices to keep in indexed history. Null keeps them all. */
+  HOURLY_HISTORY_DAYS: process.env.HOURLY_HISTORY_DAYS ? positiveInteger("HOURLY_HISTORY_DAYS", MIN_HOURLY_DAYS, MIN_HOURLY_DAYS) : null,
   INDEXED_HISTORY: process.env.INDEXED_HISTORY === "true",
   HISTORY_ARCHIVE_DIR: process.env.HISTORY_ARCHIVE_DIR ?? resolve(import.meta.dir, "../../../backups/price-history"),
   NODE_ENV: process.env.NODE_ENV ?? "development",

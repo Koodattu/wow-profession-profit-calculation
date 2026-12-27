@@ -1,4 +1,5 @@
-import { sealCompletedHistory } from "./indexed-history";
+import { completeMarketDays } from "./market-days";
+import { sealCompletedHistory, thinHourlyHistory } from "./indexed-history";
 import { sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { db } from "../db";
@@ -81,6 +82,8 @@ export async function aggregateDailyPrices(): Promise<void> {
 export async function pruneRawPrices(): Promise<void> {
   if (env.INDEXED_HISTORY) {
     console.log(`[Maintenance] Indexed ${await sealCompletedHistory()} historical records`);
+    console.log(`[Maintenance] Completed ${await completeMarketDays()} market days`);
+    if (env.HOURLY_HISTORY_DAYS) console.log(`[Maintenance] Hourly prices older than ${env.HOURLY_HISTORY_DAYS} days: ${JSON.stringify(await thinHourlyHistory(env.HOURLY_HISTORY_DAYS))}`);
   } else {
     await archiveExpiredPriceHistory();
   }

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Marcellus } from "next/font/google";
 import Link from "next/link";
+import { FOREVER } from "@/lib/game";
 import GlobalSearch from "./GlobalSearch";
+import MarketScope from "./MarketScope";
 import MarketStatus from "./MarketStatus";
 import NavSettings from "./NavSettings";
 import PrimaryNav from "./PrimaryNav";
@@ -21,8 +23,9 @@ const marcellus = Marcellus({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Copper: WoW auction house prices and flips (EU)", template: "%s · Copper" },
-  description: "EU auction house price movers, flips, crafting profits and a watchlist for World of Warcraft.",
+  title: FOREVER ? { default: "Copper: WoW Forever auction house prices and crafting (EU)", template: "%s · Copper Forever" }
+    : { default: "Copper: WoW auction house prices and flips (EU)", template: "%s · Copper" },
+  description: `EU auction house price movers, flips, crafting profits and a watchlist for World of Warcraft${FOREVER ? " Forever" : ""}.`,
 };
 
 export default function RootLayout({
@@ -40,22 +43,31 @@ export default function RootLayout({
               <Coin />
               <span className="font-title hidden text-xl leading-none sm:block">Copper</span>
             </Link>
+            <GameSwitch />
             <PrimaryNav />
             <GlobalSearch />
-            <div className="flex shrink-0 items-center gap-4">
-              <MarketStatus />
+            <div className="flex shrink-0 items-center gap-4 max-sm:contents">
+              <MarketScope><MarketStatus /></MarketScope>
               <NavSettings />
-              <Link href="/privacy" aria-label="About and privacy" className="-mx-2 grid size-8 place-items-center rounded text-muted hover:text-foreground pointer-coarse:size-11">
+              <Link href="/privacy" aria-label="About and privacy" className="-mx-2 grid size-8 max-sm:order-2 place-items-center rounded text-muted hover:text-foreground pointer-coarse:size-11">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6" /><path d="M8 7.4v3.8M8 4.8v.1" /></svg>
               </Link>
             </div>
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-480 flex-1 scroll-mt-16 px-3 py-3 outline-none lg:px-4">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-480 flex-1 scroll-mt-16 px-3 py-3 outline-none lg:px-4"><MarketScope>{children}</MarketScope></main>
         <WowheadTooltips />
       </body>
     </html>
   );
+}
+
+/** Each game is a site of its own, so these load a whole page. */
+function GameSwitch() {
+  return <nav aria-label="Game" className="segmented shrink-0 flex-nowrap">
+    {[["/", "Retail", !FOREVER], ["/forever", "Forever", FOREVER]].map(([href, label, current]) =>
+      <a key={String(href)} href={String(href)} aria-current={current ? "true" : undefined}>{label}</a>)}
+  </nav>;
 }
 
 function Coin() {

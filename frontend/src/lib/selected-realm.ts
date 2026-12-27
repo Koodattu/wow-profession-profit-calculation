@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { fetchRealms, type ConnectedRealmGroup } from "./api";
+import { FOREVER, HOUSES, readHouse, writeHouse } from "./game";
 import { realmLabel } from "./realm-label";
 
 const STORAGE_KEY = "wow-selected-connected-realm";
@@ -115,7 +116,11 @@ const browserStorage = {
   },
 };
 
-export const selectedRealm = createSelectedRealmModule({
+export const selectedRealm = createSelectedRealmModule(FOREVER ? {
+  loadCatalog: async () => HOUSES.map(({ id, name }) => ({ connected_realm_id: id, realms: [{ id, connectedRealmId: id, name, slug: String(id) }] })),
+  readStored: readHouse,
+  writeStored: (value) => { if (value !== null) writeHouse(value); },
+} : {
   loadCatalog: () => fetchRealms("eu"),
   ...browserStorage,
 });

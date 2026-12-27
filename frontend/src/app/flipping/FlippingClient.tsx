@@ -12,39 +12,35 @@ import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
 import Sparkline from "@/components/Sparkline";
 import WatchButton from "@/components/WatchButton";
 import { fetchCommodityFlips, fetchRealmFlips, type FlipDirection, type RealmFlip, type TrackRecord } from "@/lib/api";
+import { FOREVER } from "@/lib/game";
+import { setQuery } from "@/lib/set-query";
 import { useSelectedRealm } from "@/lib/selected-realm";
+import { DAYS_NEEDED, earlyText } from "@/lib/early-days";
+import { SELL_RATE_TIP, SOLD_TIP, soldText } from "@/lib/sales";
 import { useApi } from "@/lib/use-api";
+import { NO_FILTERS, useFlipFilters } from "./flip-query";
+import FlipFilters, { NoFlips } from "./FlipFilters";
+import { FlipsPage, percent, SellRateCell, Unknown, whole } from "./FlipsPage";
+import GearFlips from "./GearFlips";
+import TimeFlips from "./TimeFlips";
 
-type View = "dips" | "spikes" | "realms";
-const VIEWS = [["dips", "Buy low"], ["spikes", "Sell high"], ["realms", "Between realms"]] as const satisfies ReadonlyArray<readonly [View, string]>;
+type View = "dips" | "spikes" | "time" | "gear" | "realms";
+const VIEWS: ReadonlyArray<readonly [View, string]> = [["dips", "Buy low"], ["spikes", "Sell high"], ["time", "Time of day"], FOREVER ? ["gear", "Gear"] : ["realms", "Between realms"]];
 const KINDS = [["", "Everything"], ["gear", "Gear"], ["pets", "Pets"], ["recipes", "Recipes"], ["other", "Other"]] as const;
-const GOLD = 10_000;
 const DEFAULT_BUDGET = "100000";
-const BUDGETS = [["1000", "Up to 1k gold"], ["10000", "Up to 10k gold"], ["100000", "Up to 100k gold"], ["1000000", "Up to 1M gold"], ["any", "Any price"]] as const;
-
-const percent = (value: number) => `${Math.round(value * 100)}%`;
-const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
-
-function setQuery(changes: Record<string, string | null>) {
-  const next = new URLSearchParams(window.location.search);
-  for (const [key, value] of Object.entries(changes)) {
-    if (value === null) next.delete(key);
-    else next.set(key, value);
-  }
-  window.history.replaceState(null, "", `/flipping${next.size ? `?${next}` : ""}`);
-}
 
 export default function FlippingClient() {
   const params = useSearchParams();
   const view = VIEWS.find(([key]) => key === params.get("view"))?.[0] ?? "dips";
   const from = `?from=${encodeURIComponent(`/flipping${params.size ? `?${params}` : ""}`)}`;
   const head = <><h1 className="font-title mr-2 text-lg leading-none">Flips</h1>
-    <Segmented<View> label="Kind of flip" options={VIEWS} value={view} onChange={(next) => setQuery({ view: next === "dips" ? null : next })} /></>;
-  return view === "realms" ? <RealmFlips head={head} from={from} /> : <CommodityFlips key={view} view={view} head={head} from={from} />;
-}
-
-function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
-  return <div className="panel fill-page"><div className="panel-head">{head}</div>{children}</div>;
+    <Segmented<View> label="Kind of flip" options={VIEWS} value={view} onChange={(next) => setQuery({ ...NO_FILTERS, view: next === "dips" ? null : next })} /></>;
+  switch (view) {
+    case "realms": return <RealmFlips head={head} from={from} />;
+    case "time": return <TimeFlips head={head} from={from} />;
+    case "gear": return <GearFlips head={head} from={from} />;
+    default: return <CommodityFlips key={view} view={view} head={head} from={from} />;
+  }
 }
 
 function bandLabel({ from, to }: TrackRecord) {
@@ -65,16 +61,18 @@ function PastResults({ rows, dips }: { rows: TrackRecord[]; dips: boolean }) {
 }
 
 function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: ReactNode; from: string }) {
-  const flips = useApi("commodities", fetchCommodityFlips);
+  const { filters, key } = useFlipFilters();
+  const flips = useApi(`commodities:${key}`, () => fetchCommodityFlips(filters));
   const dips = view === "dips";
   const [sort, setSort] = useState<SortState>({ key: dips ? "profit" : "turnover", direction: "desc" });
   const { data } = flips;
+  const list = data?.[view];
   const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
-  return <Page head={head}>
-    {flips.failed ? <Notice alert retry={flips.retry}>Flips did not load.</Notice> : !data ? <Notice>Looking for flips…</Notice> : <>
+  return <FlipsPage head={<>{head}<FlipFilters choices={list?.choices} priced={dips} /></>}>
+    {flips.failed ? <Notice alert retry={flips.retry}>Flips did not load.</Notice> : !data || !list ? <Notice>Looking for flips…</Notice> : <>
       <PastResults rows={data.record?.[view] ?? []} dips={dips} />
-      {data[view].length === 0 ? <Notice>{dips ? "Nothing sells far enough below its usual price right now." : "Nothing sells far above its usual price right now."}</Notice>
-        : <div className="scroll-area" role="region" aria-label={dips ? "Commodities below their usual price" : "Commodities above their usual price"} tabIndex={0}>
+      {list.rows.length === 0 ? data.days < DAYS_NEEDED ? <Notice>{earlyText(data.days)}</Notice> : <NoFlips>{dips ? "Nothing sells far enough below its usual price right now." : "Nothing sells far above its usual price right now."}</NoFlips>
+        : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label={dips ? "Commodities below their usual price" : "Commodities above their usual price"} tabIndex={0}>
           <table className="grid-table sticky-head min-w-[1000px]">
             <thead><tr>
               <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
@@ -93,12 +91,12 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
               </>}
               {header(dips ? "Worked before" : "Fell before", "rate", dips ? "How often similar dips could be resold at a profit within a week." : "How often similar spikes were cheaper a week later.")}
               {header("Week", "change7d")}
-              {header("Gone a day", "movedPerDay", "Units that leave the auction house in a day. Most are sold, some are cancelled or expire.")}
+              {header("Sold a day", "movedPerDay", SOLD_TIP)}
               {header("Listed", "quantity")}
               <th scope="col">30 days</th>
             </tr></thead>
             <tbody>{dips
-              ? sortRows(data.dips, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "profit"]).map((row) => <tr key={row.item.id}>
+              ? sortRows(data.dips.rows, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "profit"]).map((row) => <tr key={row.item.id}>
                 <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
                 <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
                 <td className="num font-medium"><Money value={row.buyPrice} /></td><td className="num"><Money value={row.sellPrice} /></td>
@@ -106,7 +104,7 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
                 <td className="num">{whole(row.units)}</td><td className="num font-medium"><Money value={row.profit} signed /></td>
                 <Shared rate={row.rate} stats={row.stats} />
               </tr>)
-              : sortRows(data.spikes, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "deviation"]).map((row) => <tr key={row.item.id}>
+              : sortRows(data.spikes.rows, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "deviation"]).map((row) => <tr key={row.item.id}>
                 <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
                 <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
                 <td className="num font-medium"><Money value={row.stats.price} /></td><td className="num"><Money value={row.stats.typical} /></td>
@@ -117,13 +115,13 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
           </table>
         </div>}
     </>}
-  </Page>;
+  </FlipsPage>;
 }
 
 function Shared({ rate, stats }: { rate: number | null; stats: { change7d: number | null; movedPerDay: number | null; quantity: number; spark: (number | null)[] } }) {
   return <>
-    <td className="num">{rate === null ? <span className="text-muted">–</span> : percent(rate)}</td><td className="num"><Change value={stats.change7d} /></td>
-    <td className="num">{stats.movedPerDay === null ? "–" : whole(stats.movedPerDay)}</td><td className="num">{whole(stats.quantity)}</td><td><Sparkline values={stats.spark} width={120} /></td>
+    <td className="num">{rate === null ? <Unknown /> : percent(rate)}</td><td className="num"><Change value={stats.change7d} /></td>
+    <td className="num">{stats.movedPerDay === null ? <Unknown /> : soldText(stats.movedPerDay)}</td><td className="num">{whole(stats.quantity)}</td><td><Sparkline values={stats.spark} width={120} /></td>
   </>;
 }
 
@@ -135,10 +133,10 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
   const realmId = realm.status === "ready" ? realm.selectedId : null;
   const direction: FlipDirection = params.get("direction") === "from" ? "from" : "to";
   const kind = KINDS.find(([key]) => key === params.get("kind"))?.[0] ?? "";
-  const budget = BUDGETS.find(([key]) => key === params.get("budget"))?.[0] ?? DEFAULT_BUDGET;
+  const { filters, key: filterKey } = useFlipFilters(DEFAULT_BUDGET);
   const [sort, setSort] = useState<SortState>({ key: "profit", direction: "desc" });
-  const flips = useApi(realmId === null ? null : `${realmId}:${direction}:${kind}:${budget}`,
-    () => fetchRealmFlips(realmId!, direction, kind || undefined, budget === "any" ? undefined : Number(budget) * GOLD));
+  const flips = useApi(realmId === null ? null : `${realmId}:${direction}:${kind}:${filterKey}`,
+    () => fetchRealmFlips(realmId!, direction, kind || undefined, filters));
   const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
   const mine = realm.options.find((option) => option.id === realmId)?.label ?? "my realm";
   const realmName = (id: number | null) => {
@@ -146,19 +144,15 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
     if (!option) return <span className="text-muted">Any realm</span>;
     return option.label === option.fullLabel ? option.label : <Hint tip={option.fullLabel}>{option.label}</Hint>;
   };
-  const rows = flips.data ? sortRows(flips.data, sort, (row, key) => key === "name" ? flipName(row) : row[key as "profit"]) : null;
-  return <Page head={<>{head}
+  const rows = flips.data ? sortRows(flips.data.rows, sort, (row, key) => key === "name" ? flipName(row) : key === "sellRate" ? row.sales?.sellRate : row[key as "profit"]) : null;
+  return <FlipsPage head={<>{head}
     <Segmented<FlipDirection> label="Direction" options={[["to", `Sell on ${mine}`], ["from", `Buy on ${mine}`]]} value={direction} onChange={(next) => setQuery({ direction: next === "to" ? null : next })} />
     <Segmented label="Item type" options={KINDS} value={kind} onChange={(next) => setQuery({ kind: next || null })} />
-    <label className="flex items-center gap-2 text-xs text-muted">Buy price
-      <select className="control px-2" value={budget} onChange={(event) => setQuery({ budget: event.target.value === DEFAULT_BUDGET ? null : event.target.value })}>
-        {BUDGETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-    </label></>}>
+    <FlipFilters choices={flips.data?.choices} defaultBudget={DEFAULT_BUDGET} /></>}>
     {realm.status === "selection-required" ? <Notice>Pick your realm at the top to compare it with the others.</Notice>
       : flips.failed || realm.status === "error" ? <Notice alert retry={flips.retry}>Flips did not load.</Notice>
       : !rows ? <Notice>Comparing realms…</Notice>
-      : rows.length === 0 ? <Notice>No price gap is big enough with these choices.</Notice>
+      : rows.length === 0 ? <NoFlips defaultBudget={DEFAULT_BUDGET}>No price gap is big enough with these choices.</NoFlips>
       : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label="Price gaps between realms" tabIndex={0}>
         <table className="grid-table sticky-head min-w-[1000px]">
           <thead><tr>
@@ -169,6 +163,7 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
             {header("Cheapest there", "competing", "Lowest listing on the realm you sell on. Empty means nobody sells it there.")}
             {header("Profit", "profit", "After the 5% auction cut.")}
             {header("Return", "roi", "Profit against the gold you put in.")}
+            {header("Sell rate", "sellRate", SELL_RATE_TIP)}
             {header("Realms", "realms", "Realms that list this exact version now. More realms make the price more trustworthy.")}
           </tr></thead>
           <tbody>{rows.map((row) => <tr key={`${row.item.id}:${row.variantId}:${row.buyRealmId}`}>
@@ -179,9 +174,9 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
             <td>{realmName(row.buyRealmId)}</td><td className="num font-medium"><Money value={row.buyPrice} /></td>
             <td>{realmName(row.sellRealmId)}</td><td className="num"><Money value={row.sellPrice} /></td>
             <td className="num text-muted"><Money value={row.competing} /></td>
-            <td className="num font-medium"><Money value={row.profit} signed /></td><td className="num">{percent(row.roi)}</td><td className="num">{row.realms}</td>
+            <td className="num font-medium"><Money value={row.profit} signed /></td><td className="num">{percent(row.roi)}</td><SellRateCell value={row.sales?.sellRate} /><td className="num">{row.realms}</td>
           </tr>)}</tbody>
         </table>
       </div>}
-  </Page>;
+  </FlipsPage>;
 }

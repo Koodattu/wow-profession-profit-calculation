@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-
-type WowheadType = "item" | "spell";
+import { wowheadTooltip, type WowheadType } from "@/lib/game";
 
 interface WowheadLinkProps {
   /** Internal app route, e.g. /items/123 */
@@ -24,7 +23,7 @@ interface WowheadLinkProps {
  */
 export default function WowheadLink({ href, type, id, children, className }: WowheadLinkProps) {
   return (
-    <Link href={href} data-wowhead={`${type}=${id}`} data-tooltip-mode="cursor" className={className}>
+    <Link href={href} data-wowhead={wowheadTooltip(type, id)} data-tooltip-mode="cursor" className={className}>
       {children}
     </Link>
   );

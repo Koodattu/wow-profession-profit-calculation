@@ -1,3 +1,4 @@
+import { game } from "../config/game";
 import type { MarketAnalytics } from "./market-analytics";
 import { AUCTION_CUT, calculateNetProfit } from "./profit-policy";
 import { getAllRecipeValuations, type RecipeScenario, type RecipeValuation } from "./recipe-valuation";
@@ -32,12 +33,12 @@ export interface CraftOpportunity {
 
 function evaluate(recipe: RecipeValuation, scenario: RecipeScenario, analytics: MarketAnalytics | null): CraftOpportunity | null {
   const netProfit = calculateNetProfit(scenario.outputTotalPrice, scenario.cost.totalCost);
-  // Below a gold there is nothing to earn per craft.
-  if (netProfit === null || netProfit < 10_000 || scenario.outputItemId === null || !scenario.cost.totalCost) return null;
+  if (netProfit === null || netProfit < game.minCraftProfit || scenario.outputItemId === null || !scenario.cost.totalCost) return null;
   const stats = analytics?.stats.get(scenario.outputItemId);
   const cost = scenario.cost.totalCost;
   const usualProfit = stats?.typical ? Math.floor(stats.typical * scenario.outputQuantity * (1 - AUCTION_CUT)) - cost : null;
-  const soldPerDay = stats?.movedPerDay ?? null;
+  // Retail counts gear over all realms, but a crafter sells on one.
+  const soldPerDay = stats?.market === "commodity" || game.id === "forever" ? stats?.movedPerDay ?? null : null;
   const dependable = Math.min(netProfit, usualProfit ?? netProfit);
   return {
     recipeId: recipe.recipeId, recipeName: recipe.recipeName, professionId: recipe.professionId, professionName: recipe.professionName,

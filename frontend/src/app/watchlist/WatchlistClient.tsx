@@ -20,7 +20,7 @@ export default function WatchlistClient() {
   const [sort, setSort] = useState<SortState>({ key: "turnover", direction: "desc" });
   const targets = new Map(rows.map(({ entry, reached, item }) => [item.id, { target: entry.target, reached }]));
   const items = sortRows(rows.map((row) => row.item), sort, (item: ItemWithPrice, key) => key === "name" ? item.name
-    : key === "price" ? item.latestPrice?.minPrice : key === "quantity" ? item.latestPrice?.totalQuantity : item.stats?.[STAT[key]] as number | null | undefined);
+    : key === "price" ? item.latestPrice?.minPrice : key === "quantity" ? item.latestPrice?.totalQuantity : key === "sellrate" ? item.sales?.sellRate : item.stats?.[STAT[key]] as number | null | undefined);
   const reached = rows.filter((row) => row.reached).length;
   return <div className="panel fill-page">
     <div className="panel-head">

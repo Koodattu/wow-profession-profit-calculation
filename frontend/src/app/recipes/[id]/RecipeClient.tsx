@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { netProfit, type RankScenario, type RecipeHistoryPoint, type RecipeProfitResult } from "@/lib/api";
+import { FOREVER, marketRegion, wowheadTooltip, wowheadUrl, type WowheadType } from "@/lib/game";
 import { professionIcon } from "@/lib/game-icons";
 import WowheadLink from "@/app/WowheadLink";
 import Change from "@/components/Change";
@@ -19,6 +20,7 @@ import HistoryLineChart from "@/app/HistoryLineChart";
 import HistoryRecords from "@/app/HistoryRecords";
 import HistoryLink from "@/app/HistoryLink";
 import { isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
+import { soldText } from "@/lib/sales";
 import { useSelectedRealm } from "@/lib/selected-realm";
 import { projectRecipeDetail } from "@/lib/recipe-scenario-projection";
 import { craftPlan, useCraftPlan, validCraftCount, MAX_CRAFTS } from "@/lib/craft-plan";
@@ -58,17 +60,19 @@ export default function RecipeClient({ recipe, returnTo, historyRange, onHistory
   function addScenario(scenarioKey: string, label: string) {
     const error = craftPlan.add({ recipeId: recipe.recipeId, scenarioKey, crafts: count });
     setPlanError(error ?? "");
-    setMessage(error ? "" : `Added ${count.toLocaleString()} crafts of ${recipe.recipeName} (${label}).`);
+    setMessage(error ? "" : `Added ${count.toLocaleString()} crafts of ${recipe.recipeName}${FOREVER ? "" : ` (${label})`}.`);
   }
 
   const product = recipe.scenarios.findLast((scenario) => scenario.outputIcon) ?? recipe.scenarios.at(-1);
+  // Forever recipes have no page on Wowhead, but what they make does.
+  const entity: [WowheadType, number] = FOREVER && product?.outputItemId ? ["item", product.outputItemId] : ["spell", recipe.recipeId];
   return (
     <div className="grid gap-3">
       <header className="panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
         <ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} size={48} fallback={professionIcon(recipe.professionName)} />
         <div className="mr-auto min-w-0">
           <h1 className={`page-title ${getItemQualityClass(product?.outputItemQuality)}`}>
-            <a href={`https://www.wowhead.com/spell=${recipe.recipeId}`} data-wowhead={`spell=${recipe.recipeId}`} target="_blank" rel="noopener noreferrer" className="hover:underline">{recipe.recipeName}</a>
+            <a href={wowheadUrl(...entity)} data-wowhead={wowheadTooltip(...entity)} target="_blank" rel="noopener noreferrer" className="hover:underline">{recipe.recipeName}</a>
           </h1>
           <Link href={backHref} className="inline-flex min-h-6 items-center text-xs text-accent hover:underline pointer-coarse:min-h-11">← {fromPlan ? "Craft plan" : recipe.professionName}</Link>
         </div>
@@ -124,12 +128,12 @@ function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }:
         </button>
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border px-3 py-2.5">
-        <Figure label={<Hint title="Profit" tip="After materials and the 5% auction cut. Bonus crafts and saved materials are not counted.">Profit</Hint>}><span className="text-xl font-semibold"><Money value={profit} signed /></span></Figure>
+        <Figure label={<Hint title="Profit" tip={`After materials and the 5% auction cut.${FOREVER ? "" : " Bonus crafts and saved materials are not counted."}`}>Profit</Hint>}><span className="text-xl font-semibold"><Money value={profit} signed /></span></Figure>
         <Figure label="Margin"><span className="text-xl font-semibold">{profit === null || !cost.totalCost ? <span className="text-muted">–</span> : `${Math.round(profit / cost.totalCost * 100).toLocaleString("en-GB").replace("-", "−")}%`}</span></Figure>
         {outputMarket && <>
           <Figure label="Usual price">{outputMarket.typical === null ? "–" : <Money value={outputMarket.typical * outputQuantity} />}</Figure>
           <Figure label="Week"><Change value={outputMarket.change7d} /></Figure>
-          {outputMarket.movedPerDay !== null && <Figure label="Gone a day">{Math.round(outputMarket.movedPerDay).toLocaleString("en-GB")}</Figure>}
+          {outputMarket.movedPerDay !== null && <Figure label="Sold a day">{soldText(outputMarket.movedPerDay)}</Figure>}
           <span className="ml-auto self-center"><Sparkline values={outputMarket.spark} width={96} height={28} /></span>
         </>}
       </dl>
@@ -138,7 +142,7 @@ function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }:
         <tbody>
           {cost.reagents.map((reagent) => <tr key={reagent.slotIndex}>
             <td className="fill"><span className="flex items-center gap-2"><ItemIcon icon={reagent.icon} quality={reagent.itemQuality} />
-              <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 ${getItemQualityClass(reagent.itemQuality)}`}><ItemName>{reagent.itemName}</ItemName></WowheadLink><Rank value={reagent.qualityRank} /></span></td>
+              <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 ${getItemQualityClass(reagent.itemQuality)}`}><ItemName>{reagent.itemName}</ItemName></WowheadLink><Rank value={reagent.qualityRank} />{reagent.fromVendor && <span className="text-xs text-muted">Vendor</span>}</span></td>
             <td className="num">{reagent.quantity}</td>
             <td className="num text-muted"><Money value={reagent.unitPrice} /></td>
             <td className="num"><Money value={reagent.totalPrice} /></td>
@@ -192,7 +196,7 @@ function ScenarioHistory({ scenario, title, data, range, loading, recipeId, scen
     <div className="mt-2 text-[13px]"><HistoryRecords key={range} range={range}
       rows={data.map((point) => ({ ...point }))}
       filename={`copper-recipe-${recipeId}-${scenarioKey.replaceAll(":", "-")}-${realmId}-${range}`}
-      label={`${title} observations`} context={{ recipe_id: recipeId, scenario: scenarioKey, region: "eu", connected_realm_id: realmId ?? "", range, valuation_method: "last_known_item_lows" }}
+      label={`${title} observations`} context={{ recipe_id: recipeId, scenario: scenarioKey, region: marketRegion(), connected_realm_id: realmId ?? "", range, valuation_method: "last_known_item_lows" }}
       columns={[
         { key: "cost", label: "Cost / craft", csvLabel: "cost_per_craft_copper", format: (value) => formatPrice(Number(value)) },
         { key: "output", label: "Output / craft", csvLabel: "output_per_craft_copper", format: (value) => formatPrice(Number(value)) },

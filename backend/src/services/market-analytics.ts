@@ -1,19 +1,21 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { env } from "../config/env";
+import { game } from "../config/game";
 import { db } from "../db";
-import { historyFiles, itemExpansions } from "../db/schema";
+import { historyFiles, itemExpansions, items, marketDays } from "../db/schema";
 import { scanHistoryFile, type HistoryFile } from "./history-file";
 import { MAX_ITEM_EXPANSION } from "./item-expansion-data";
+import { getSales, type RegionSales } from "./sales";
 
-// Whole-market statistics derived from history the app already stores. Nothing
-// here is persisted: sealed days are read once per process, and only today and
-// yesterday are read again after each refresh.
-export const WINDOW_DAYS = 120;
+// Whole-market statistics derived from history the app already stores. Sealed
+// days are read once per process, and only today and yesterday are read again
+// after each refresh. Days whose hourly prices are gone left a summary behind.
+const WINDOW_DAYS = 120;
 export const SPARK_DAYS = 30;
 const DAY_MS = 86_400_000;
 const MIN_AUCTIONS = 12;
-const MIN_TURNOVER = 50_000 * 10_000;
 const MAX_NOISE = 0.25;
+const MIN_SALES_DAYS = 3;
 
 /** One UTC day of one market. Rows are aligned across the arrays. */
 interface DaySummary {
@@ -24,7 +26,7 @@ interface DaySummary {
   quantity: Float64Array;
   /** Units that left the auction house, scaled to 24 hours. NaN when too few hours were observed. */
   moved: Float64Array;
-  /** Current-expansion commodities only: 24 hourly values per item. */
+  /** Followed commodities only: 24 hourly values per item. */
   hourlyIds: Int32Array;
   hourlyPrice: Float32Array;
   hourlyQuantity: Float32Array;
@@ -74,6 +76,7 @@ export interface MarketAnalytics {
   /** Daily prices aligned with `days`. */
   daily: Map<number, Float64Array>;
   commodityDays: DaySummary[];
+  /** Items whose market is analysed: the newest expansion, or every commodity. */
   expansionItems: Set<number>;
 }
 
@@ -176,6 +179,38 @@ async function readSealedDay(source: Source, file: HistoryFile, regionId: string
   return builder.build();
 }
 
+/** Writes the final daily figures of every commodity from a sealed day of hourly prices. */
+export async function summarizeCommodityDay(file: HistoryFile): Promise<void> {
+  const builders = new Map<string, DayBuilder>();
+  for await (const batch of scanHistoryFile(env.HISTORY_ARCHIVE_DIR, file)) {
+    for (const series of batch) {
+      let builder = builders.get(series.region);
+      if (!builder) builders.set(series.region, builder = new DayBuilder(file.day, new Set()));
+      builder.commodity(series.itemId, () => 0, series.price, series.quantity);
+    }
+  }
+  for (const [regionId, builder] of builders) {
+    const { itemIds, price, quantity, moved } = builder.build();
+    const values = { samples: 24, itemIds: [...itemIds], prices: [...price], quantities: [...quantity], moved: [...moved] };
+    await db.insert(marketDays).values({ regionId, day: file.day, market: "commodity", ...values })
+      .onConflictDoUpdate({ target: [marketDays.regionId, marketDays.market, marketDays.day], set: values });
+  }
+}
+
+async function readSummarizedDays(regionId: string, from: string, known: ReadonlyMap<string, DaySummary>): Promise<DaySummary[]> {
+  const commodities = and(eq(marketDays.regionId, regionId), eq(marketDays.market, "commodity"));
+  const days = await db.select({ day: marketDays.day }).from(marketDays)
+    .where(and(commodities, gte(marketDays.day, from), isNotNull(marketDays.moved)));
+  const missing = days.filter(({ day }) => !known.has(day)).map(({ day }) => day);
+  if (!missing.length) return [];
+  const rows = await db.select().from(marketDays).where(and(commodities, inArray(marketDays.day, missing)));
+  return rows.map((row) => ({
+    day: row.day, itemIds: Int32Array.from(row.itemIds), price: Float64Array.from(row.prices),
+    quantity: Float64Array.from(row.quantities), moved: Float64Array.from(row.moved!),
+    hourlyIds: new Int32Array(), hourlyPrice: new Float32Array(), hourlyQuantity: new Float32Array(),
+  }));
+}
+
 async function readMutableCommodityDay(day: string, regionId: string, hourlyFor: Set<number>, recent: Map<number, RecentPrices> | null): Promise<DaySummary> {
   const builder = new DayBuilder(day, hourlyFor);
   const rows = await db.execute<{ item_id: number; times: number[]; prices: string[]; quantities: string[] }>(sql`
@@ -221,7 +256,7 @@ interface CurrentQuote { item_id: number; price: string; quantity: string; aucti
 
 function buildStats(
   commodityDays: DaySummary[], realmDays: DaySummary[], recent: Map<number, RecentPrices>,
-  commodities: Iterable<CurrentQuote>, realmItems: Iterable<CurrentQuote>, observedAt: Date, days: string[],
+  commodities: Iterable<CurrentQuote>, realmItems: Iterable<CurrentQuote>, sales: RegionSales, observedAt: Date, days: string[],
 ) {
   const today = dayText(observedAt.getTime());
   const dayIndex = new Map(days.map((day, index) => [day, index]));
@@ -276,7 +311,9 @@ function buildStats(
       const units = Number(quote.quantity);
       const usualUnits = median(quantity.get(itemId) ?? []);
       const movedDays = (moved.get(itemId) ?? new Float64Array()).filter((value) => !Number.isNaN(value));
-      const movedPerDay = movedDays.length >= 3 ? movedDays.reduce((sum, value) => sum + value, 0) / movedDays.length : null;
+      const listedLess = movedDays.length >= 3 ? movedDays.reduce((sum, value) => sum + value, 0) / movedDays.length : null;
+      // Counted sales replace the estimate from shrinking supply once there are enough days of them.
+      const movedPerDay = sales.days >= MIN_SALES_DAYS ? sales.items.get(itemId)?.soldPerDay ?? listedLess : listedLess;
       const noise = dailyNoise(baseline);
       const auctions = Number(quote.auctions);
       const turnover = movedPerDay === null || typical === null ? null : movedPerDay * typical;
@@ -293,7 +330,7 @@ function buildStats(
         supplyChange: known.length >= 5 ? ratio(units, usualUnits) : null,
         movedPerDay, turnover, priceP10: quote.p10 === null ? null : Number(quote.p10),
         noise: Number.isNaN(noise) ? null : noise,
-        steady: auctions >= MIN_AUCTIONS && (turnover ?? 0) >= MIN_TURNOVER && noise <= MAX_NOISE,
+        steady: auctions >= MIN_AUCTIONS && (turnover ?? 0) >= game.minTurnover && noise <= MAX_NOISE,
         spark,
       });
     }
@@ -304,13 +341,23 @@ function buildStats(
   return { stats, daily };
 }
 
-const state = {
-  commodityDays: new Map<string, DaySummary>(),
-  realmDays: new Map<string, DaySummary>(),
-  current: null as MarketAnalytics | null,
-  key: "",
-  building: null as Promise<MarketAnalytics | null> | null,
-};
+function createState() {
+  return {
+    commodityDays: new Map<string, DaySummary>(),
+    realmDays: new Map<string, DaySummary>(),
+    current: null as MarketAnalytics | null,
+    key: "",
+    building: null as Promise<MarketAnalytics | null> | null,
+  };
+}
+
+const states = new Map<string, ReturnType<typeof createState>>();
+
+function regionState(regionId: string) {
+  let state = states.get(regionId);
+  if (!state) states.set(regionId, state = createState());
+  return state;
+}
 
 /** Identifies the newest market data, for caches that must follow it. */
 export async function getObservation(regionId: string) {
@@ -323,11 +370,14 @@ export async function getObservation(regionId: string) {
 
 async function build(regionId: string, key: string, observedAt: Date): Promise<MarketAnalytics> {
   const started = performance.now();
+  const state = regionState(regionId);
   const today = Date.parse(`${dayText(observedAt.getTime())}T00:00:00Z`);
   const days = Array.from({ length: WINDOW_DAYS }, (_, index) => dayText(today - (WINDOW_DAYS - 1 - index) * DAY_MS));
   const mutableFrom = days[WINDOW_DAYS - 2]!;
-  const expansionItems = new Set((await db.select({ id: itemExpansions.itemId }).from(itemExpansions)
-    .where(eq(itemExpansions.expansion, MAX_ITEM_EXPANSION))).map((row) => row.id));
+  const followed = game.newestExpansionOnly
+    ? db.select({ id: itemExpansions.itemId }).from(itemExpansions).where(eq(itemExpansions.expansion, MAX_ITEM_EXPANSION))
+    : db.select({ id: items.id }).from(items).where(eq(items.marketType, "commodity"));
+  const expansionItems = new Set((await followed).map((row) => row.id));
 
   for (const cache of [state.commodityDays, state.realmDays]) {
     for (const day of cache.keys()) if (day < days[0]!) cache.delete(day);
@@ -339,6 +389,7 @@ async function build(regionId: string, key: string, observedAt: Date): Promise<M
     const cache = file.source === "realm_daily" ? state.realmDays : state.commodityDays;
     if (!cache.has(file.day)) cache.set(file.day, await readSealedDay(file.source as Source, file as HistoryFile, regionId, expansionItems));
   }
+  for (const summary of await readSummarizedDays(regionId, days[0]!, state.commodityDays)) state.commodityDays.set(summary.day, summary);
   const recent = new Map<number, RecentPrices>();
   const [oldest] = await db.execute<{ day: string | null }>(sql`
     SELECT min(snapshot_time AT TIME ZONE 'UTC')::date::text AS day FROM commodity_snapshots WHERE region_id = ${regionId}
@@ -365,8 +416,8 @@ async function build(regionId: string, key: string, observedAt: Date): Promise<M
   `);
   const commodityDays = days.flatMap((day) => state.commodityDays.get(day) ?? []);
   const { stats, daily } = buildStats(commodityDays, days.flatMap((day) => state.realmDays.get(day) ?? []),
-    recent, commodities, realmItems, observedAt, days);
-  console.log(`[Analytics] ${stats.size} items over ${commodityDays.length} days in ${Math.round(performance.now() - started)} ms`);
+    recent, commodities, realmItems, await getSales(regionId), observedAt, days);
+  console.log(`[Analytics] ${regionId}: ${stats.size} items over ${commodityDays.length} days in ${Math.round(performance.now() - started)} ms`);
   state.key = key;
   return state.current = { regionId, observedAt, days, stats, daily, commodityDays, expansionItems };
 }
@@ -378,6 +429,7 @@ async function build(regionId: string, key: string, observedAt: Date): Promise<M
 export async function getMarketAnalytics(regionId: string): Promise<MarketAnalytics | null> {
   const latest = await getObservation(regionId);
   if (!latest) return null;
+  const state = regionState(regionId);
   if (state.current && state.key === latest.key) return state.current;
   state.building ??= build(regionId, latest.key, latest.observedAt)
     .catch((error) => {

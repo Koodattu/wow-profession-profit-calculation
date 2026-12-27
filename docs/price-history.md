@@ -16,8 +16,8 @@ stops new automatic conversions and keeps existing files readable.
 In indexed mode, today and yesterday UTC remain mutable. After weighted rollup,
 maintenance processes older commodity snapshots, raw and JSONB realm observations,
 and both daily tables, one source and date per transaction. This includes the
-initial backlog. The application retains the entire detail and summary series
-indefinitely. The same indexed day serves recent queries and permanent recovery.
+initial backlog. Daily summaries stay indefinitely, and so does the hourly
+detail unless `HOURLY_HISTORY_DAYS` is set (see below). The same indexed day serves recent queries and permanent recovery.
 The 30-day chart boundary still applies. `RAW_SNAPSHOT_RETENTION_DAYS` still
 controls refresh-log pruning and the realm cadence lookup horizon.
 
@@ -45,6 +45,40 @@ are removed and the catalog entry inserted in the same commit. A failed
 transaction leaves SQL authoritative. An unreferenced file may remain. Retrying
 identical content reuses it after verification. Do not remove unreferenced
 files while any reader or backup may depend on them.
+
+### Thinning hourly prices
+
+`HOURLY_HISTORY_DAYS` (32 or more, empty by default) lets daily maintenance drop
+sealed hourly prices older than that many days. **This cannot be undone** except
+from a backup. Nothing the site shows changes: charts beyond 30 days already use
+daily prices, and what market analysis reads from an hourly day (median price,
+average supply, units moved) is first saved to `market_days`. A day without that
+record is not thinned. `commodity_daily`, `realm_daily` and `market_days` are
+kept for good.
+
+A thinned day leaves the `history_files` catalog at once and its file goes on the
+next maintenance run, so a chart or backup that is still reading it is not cut
+off. That run also removes hourly files of thinned dates that the catalog no
+longer lists, such as leftovers of an interrupted publication. A measured
+134-day retail archive went from 708 MB to 245 MB at 35 days.
+
+### One figure per item and day
+
+`market_days` holds one row per region, market and UTC day, with the usual lowest
+price, average units listed and units sold of **every** item in it, not only of
+those professions use. It feeds the Economy page and the price history of items
+without hourly prices, and costs about 0.35 MB a day in retail (some 125 MB a
+year).
+
+- Each market refresh adds its prices to the running average of the day. An item
+  that is not listed counts as zero units. Realm items use the median of the
+  realms' lowest prices.
+- Daily maintenance completes finished days. Commodity days are read from their
+  sealed hourly file, so days before this table existed are filled in once.
+  Realm days get the sales counted for them.
+- Totals leave out prices above 2 million gold, days on which one of the markets
+  asked for is missing, and everything before the last day-to-day doubling of
+  recorded items. In retail that means commodity totals start on 14 September 2026.
 
 ### Operation and recovery
 
@@ -109,6 +143,42 @@ For each item, region, UTC day, and connected realm where applicable:
 - The separately labeled EU realm benchmark remains the unweighted average of realm minimum prices. It is a realm-comparison statistic, not the quantity-weighted pooled auction average.
 
 Charts through 30 days use detailed observations. Six-month, one-year, and all-time charts use daily summaries, including a weighted average line. Long-term daily data and archives have no automatic expiration.
+
+## Sold, expired and cancelled
+
+Blizzard publishes what is listed, not what sold. Every listing keeps its ID, so
+each refresh compares the listings of the previous one with the new ones
+(`listing-outcomes.ts`) and counts the units that are gone:
+
+- **When a listing was posted** follows from its ID. IDs only grow and are shared
+  by all houses of a game region, so `auction_clock` (feed time and newest ID per
+  hour, three days) dates any ID by interpolation. Feed time is the response's
+  `Last-Modified`, not the time of reading.
+- **Expired**: posting time plus a duration the game offers (12, 24 or 48 hours in
+  Retail; 2, 8 or 24 in Forever) that also fits the time left when last seen falls
+  inside the interval. When the posting time is unknown, the time-left band alone
+  decides, and listings it cannot settle are not counted.
+- **Cancelled**: gone early while a cheaper listing of the same thing stayed, since
+  buyers take the cheapest first. For Retail realm items also when replaced by the
+  same quantity at the same price or less.
+- **Sold**: gone early otherwise, or still listed with fewer units.
+
+Known limits: a listing posted and bought between two refreshes is never seen, a
+sale in a listing's last hour counts as expired, and a cancelled cheapest listing
+counts as sold. Intervals above 12 hours are skipped.
+
+The rules were checked on two consecutive hours of all four Forever houses, Retail
+commodities and two Retail realms (27 December 2026). In Forever 82 to 85% of the
+commodity listings that ended early were the cheapest of their kind, against 18
+to 26% of those that stayed, as buying predicts. Matching replacements were as common as
+chance for commodities and for Forever gear, so they say nothing there. For Retail
+realm items they were at 70 to 81% against 40 to 43% by chance.
+
+`listing_outcomes` holds units per region, UTC day, item and version for 16 days.
+Versions are Forever's random endings; Retail counts per item over all realms.
+Sell rates cover the last 14 days, need 10 ended units and start after two whole
+days, because the first expiries of long listings arrive that late. From three days
+on, counted sales replace the older estimate from shrinking supply.
 
 ## Reading and reusing history
 

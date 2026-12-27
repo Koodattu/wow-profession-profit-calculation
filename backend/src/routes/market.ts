@@ -1,20 +1,26 @@
-import { isDatabaseId } from "./validation";
+import { isDatabaseId, requestRegion } from "./validation";
 import { Hono } from "hono";
 import { and, eq, sql } from "drizzle-orm";
+import { game } from "../config/game";
 import { db } from "../db";
 import { items, realms } from "../db/schema";
 import { getMarketStatus } from "../services/market-refresh-cycle";
 import { getItemSummaries, type ItemSummary } from "../services/item-summaries";
 import { getMarketAnalytics, getObservation, type ItemStats, type MarketAnalytics } from "../services/market-analytics";
 import { activityHours, findDips, findSpikes, isSectorId, priceReversion, summarizeSectors, weekdayTable } from "../services/market-insights";
-import { findRealmFlips, FLIP_KINDS, type FlipKind } from "../services/realm-flips";
+import { findGearFlips, summarizeEndings } from "../services/gear-flips";
+import { filterFlips, parseFlipFilters, type FlipFilters } from "../services/flip-filters";
+import { getMarketTotals, type Market } from "../services/market-totals";
+import { describeVariants, findRealmFlips, FLIP_KINDS, type FlipKind } from "../services/realm-flips";
+import { getSales } from "../services/sales";
+import { findTimeFlips } from "../services/time-flips";
 import { getTokenPrice } from "../services/wow-token";
 
 const marketRoutes = new Hono();
 
 marketRoutes.get("/summary", async (c) => {
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
 
   const connectedRealmIdValue = c.req.query("connectedRealmId");
   const connectedRealmId = connectedRealmIdValue ? Number(connectedRealmIdValue) : undefined;
@@ -66,7 +72,6 @@ marketRoutes.get("/summary", async (c) => {
   }
 });
 
-const REGION = "eu";
 const PERIODS = { day: "change1d", week: "change7d", month: "change30d", quarter: "change90d" } as const;
 
 async function withItems<T extends { itemId: number }>(rows: T[], analytics: MarketAnalytics): Promise<Array<{ item: ItemSummary; stats: ItemStats } & Omit<T, "itemId">>> {
@@ -81,9 +86,11 @@ async function withItems<T extends { itemId: number }>(rows: T[], analytics: Mar
 // ─── GET /overview — What the front page shows ──────────────────────
 
 marketRoutes.get("/overview", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   try {
-    const analytics = await getMarketAnalytics(REGION);
-    if (!analytics) return c.json({ observedAt: null, sectors: [], movers: null, dips: [], spikes: [], shortages: [] });
+    const analytics = await getMarketAnalytics(region);
+    if (!analytics) return c.json({ observedAt: null, days: 0, sectors: [], movers: null, dips: [], spikes: [], shortages: [] });
     const traded = [...analytics.expansionItems].flatMap((id) => {
       const stats = analytics.stats.get(id);
       return stats?.market === "commodity" && stats.steady ? [stats] : [];
@@ -100,7 +107,7 @@ marketRoutes.get("/overview", async (c) => {
       withItems(findDips(analytics).slice(0, 15), analytics), withItems(findSpikes(analytics).slice(0, 15), analytics), withItems(top("supplyChange", -1), analytics),
     ]);
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    return c.json({ observedAt: analytics.observedAt, sectors: summarizeSectors(analytics), movers, dips, spikes, shortages });
+    return c.json({ observedAt: analytics.observedAt, days: analytics.commodityDays.length, sectors: summarizeSectors(analytics), movers, dips, spikes, shortages });
   } catch (error) {
     console.error("[Market] Failed to build overview:", error);
     return c.json({ error: "Failed to load the market overview" }, 500);
@@ -110,10 +117,12 @@ marketRoutes.get("/overview", async (c) => {
 // ─── GET /timing — When the market trades ───────────────────────────
 
 marketRoutes.get("/timing", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const sector = c.req.query("sector") || "all";
   if (sector !== "all" && !isSectorId(sector)) return c.json({ error: "Invalid sector" }, 400);
   try {
-    const analytics = await getMarketAnalytics(REGION);
+    const analytics = await getMarketAnalytics(region);
     if (!analytics) return c.json({ days: 0, hours: null, weekdays: [] });
     c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     return c.json({ days: analytics.commodityDays.length, hours: activityHours(analytics, sector), weekdays: weekdayTable(analytics) });
@@ -123,15 +132,31 @@ marketRoutes.get("/timing", async (c) => {
   }
 });
 
+function flipFilters(query: Record<string, string>): FlipFilters | null {
+  try {
+    return parseFlipFilters(query);
+  } catch {
+    return null;
+  }
+}
+
 // ─── GET /dips — Commodities below and above their usual price ──────
 
 marketRoutes.get("/dips", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
   try {
-    const analytics = await getMarketAnalytics(REGION);
-    if (!analytics) return c.json({ dips: [], spikes: [], record: null });
-    const [dips, spikes] = await Promise.all([withItems(findDips(analytics).slice(0, 150), analytics), withItems(findSpikes(analytics).slice(0, 150), analytics)]);
+    const analytics = await getMarketAnalytics(region);
+    if (!analytics) return c.json({ days: 0, dips: { rows: [], choices: null }, spikes: { rows: [], choices: null }, record: null });
+    const list = async <T extends { itemId: number }>(found: T[]) => {
+      const { rows, choices } = await filterFlips(found, filters);
+      return { rows: await withItems(rows.slice(0, 150), analytics), choices };
+    };
+    const [dips, spikes] = await Promise.all([list(findDips(analytics)), list(findSpikes(analytics))]);
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    return c.json({ dips, spikes, record: priceReversion(analytics) });
+    return c.json({ days: analytics.commodityDays.length, dips, spikes, record: priceReversion(analytics) });
   } catch (error) {
     console.error("[Market] Failed to find dips:", error);
     return c.json({ error: "Failed to load commodity flips" }, 500);
@@ -141,25 +166,88 @@ marketRoutes.get("/dips", async (c) => {
 // ─── GET /realm-flips — Buy on one realm, sell on another ───────────
 
 marketRoutes.get("/realm-flips", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const connectedRealmId = Number(c.req.query("connectedRealmId"));
   if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
   const direction = c.req.query("direction") || "to";
   if (direction !== "to" && direction !== "from") return c.json({ error: "Invalid direction" }, 400);
   const kind = c.req.query("kind");
   if (kind && !(FLIP_KINDS as readonly string[]).includes(kind)) return c.json({ error: "Invalid item kind" }, 400);
-  const budgetQuery = c.req.query("budget");
-  const budget = budgetQuery ? Number(budgetQuery) : undefined;
-  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget <= 0)) return c.json({ error: "Invalid budget" }, 400);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
   try {
-    const observation = await getObservation(REGION);
-    if (!observation) return c.json([]);
-    const flips = await findRealmFlips({ regionId: REGION, connectedRealmId, observationKey: observation.key, direction, kind: kind as FlipKind | undefined, budget, limit: 200 });
-    const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
+    const observation = await getObservation(region);
+    if (!observation) return c.json({ rows: [], choices: null });
+    const { rows, choices } = await filterFlips(await findRealmFlips({ regionId: region, connectedRealmId, observationKey: observation.key, direction, kind: kind as FlipKind | undefined }), filters);
+    const flips = await describeVariants(rows.slice(0, 200));
+    const [summaries, sales] = await Promise.all([getItemSummaries(flips.map((flip) => flip.itemId)), getSales(region)]);
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    return c.json(flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip })));
+    return c.json({ rows: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip, sales: sales.items.get(itemId) ?? null })), choices });
   } catch (error) {
     console.error("[Market] Failed to find realm flips:", error);
     return c.json({ error: "Failed to load realm flips" }, 500);
+  }
+});
+
+// ─── GET /time-flips — Buy at one hour of the day, sell at another ──
+
+marketRoutes.get("/time-flips", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
+  try {
+    const analytics = await getMarketAnalytics(region);
+    if (!analytics) return c.json({ days: 0, flips: [], choices: null });
+    const { days, flips } = findTimeFlips(analytics, await getSales(region));
+    const { rows, choices } = await filterFlips(flips, filters);
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ days, flips: await withItems(rows, analytics), choices });
+  } catch (error) {
+    console.error("[Market] Failed to find time-of-day flips:", error);
+    return c.json({ error: "Failed to load time-of-day flips" }, 500);
+  }
+});
+
+// ─── GET /gear-flips — Forever gear below its usual sale price ──────
+
+marketRoutes.get("/gear-flips", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  if (game.id !== "forever") return c.json({ error: "Only WoW Forever has gear flips" }, 404);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
+  try {
+    const sales = await getSales(region);
+    const { rows, choices } = await filterFlips(await findGearFlips(region, sales), filters);
+    const flips = rows.slice(0, 200);
+    const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ days: sales.days, flips: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip })), choices, endings: summarizeEndings(sales) });
+  } catch (error) {
+    console.error("[Market] Failed to find gear flips:", error);
+    return c.json({ error: "Failed to load gear flips" }, 500);
+  }
+});
+
+// ─── GET /totals — What is listed and traded per day, by type ───────
+
+marketRoutes.get("/totals", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  const { type, category, subcategory, rarity } = c.req.query();
+  if (type && type !== "all" && type !== "commodity" && type !== "realm") return c.json({ error: "Invalid item type" }, 400);
+  if (rarity && !/^[0-8]$/.test(rarity)) return c.json({ error: "Invalid rarity" }, 400);
+  if (subcategory && !category) return c.json({ error: "A category is required" }, 400);
+  try {
+    const totals = await getMarketTotals({ regionId: region, market: type === "all" || !type ? undefined : type as Market,
+      category: category || undefined, subcategory: subcategory || undefined, rarity: rarity ? Number(rarity) : undefined });
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json(totals);
+  } catch (error) {
+    console.error("[Market] Failed to total the market:", error);
+    return c.json({ error: "Failed to load market totals" }, 500);
   }
 });
 

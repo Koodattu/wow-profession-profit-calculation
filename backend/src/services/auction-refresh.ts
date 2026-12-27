@@ -12,10 +12,13 @@ import {
 } from "../db/schema";
 import { normalizeRealmVariant, summarizePrices, type PriceEntry, type RealmAuctionIdentity } from "./auction-aggregation";
 import { writeCurrentMarket } from "./current-market-write";
+import { readRealmListings, recordRealmOutcomes, replaceCommodityListings } from "./listing-recorder";
 import type { RealmMarketInput } from "./realm-variant-storage";
 import { toTimestampMs } from "./freshness-policy";
 
 export interface CommodityAuctionInput {
+  id?: number;
+  time_left?: string;
   item: { id: number };
   quantity: number;
   unit_price: number;
@@ -30,8 +33,14 @@ export interface RealmAuctionInput {
   quantity: number;
 }
 
+export interface CommodityFeed {
+  auctions: readonly CommodityAuctionInput[];
+  /** When Blizzard took this picture of the auction house, up to an hour before it is read. */
+  publishedAt?: Date | null;
+}
+
 export interface AuctionSource {
-  fetchCommodityAuctions(regionId: string): Promise<readonly CommodityAuctionInput[]>;
+  fetchCommodityAuctions(regionId: string): Promise<CommodityFeed>;
   fetchRealmAuctions(regionId: string, connectedRealmId: number): Promise<readonly RealmAuctionInput[]>;
 }
 
@@ -107,6 +116,15 @@ async function failRefresh(runId: number, error: unknown): Promise<void> {
     .where(eq(auctionSyncRuns.id, runId));
 }
 
+/** The prices are saved by now. Losing an hour of sales must not mark their refresh as failed. */
+async function withoutFailing(record: () => Promise<void>): Promise<void> {
+  try {
+    await record();
+  } catch (error) {
+    console.error("[Sales] Could not compare listings:", error);
+  }
+}
+
 function groupCommodityAuctions(auctions: readonly CommodityAuctionInput[]): Map<number, PriceEntry[]> {
   const grouped = new Map<number, PriceEntry[]>();
   for (const auction of auctions) {
@@ -170,7 +188,7 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
     const runId = await startRefresh(regionId, "commodity", undefined, cycleId);
 
     try {
-      const auctions = await source.fetchCommodityAuctions(regionId);
+      const { auctions, publishedAt } = await source.fetchCommodityAuctions(regionId);
       const observedAt = now();
       const grouped = groupCommodityAuctions(auctions);
       const latestRows: (typeof commodityLatest.$inferInsert)[] = [];
@@ -196,8 +214,9 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
       }
 
       const marketItemIds = latestRows.map((row) => row.itemId).sort((left, right) => left - right);
-      await db.transaction(async (tx) => {
+      const recordOutcomes = await db.transaction(async (tx) => {
         await storeMarketItems(tx, marketItemIds, "commodity");
+        const compare = await replaceCommodityListings(tx, regionId, publishedAt ?? observedAt, auctions);
 
         await writeCurrentMarket(tx, commodityLatest, latestRows, regionId, 0, runId, observedAt);
         for (const batch of batches(latestRows)) {
@@ -223,7 +242,9 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
           .update(auctionSyncRuns)
           .set({ status: "succeeded", observedAt, finishedAt: new Date(), rowCount: latestRows.length, lastError: null })
           .where(eq(auctionSyncRuns.id, runId));
+        return compare;
       });
+      await withoutFailing(recordOutcomes);
 
       return { runId, observedAt, rowCount: latestRows.length, historyRowCount: latestRows.length };
     } catch (error) {
@@ -320,8 +341,9 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
       }
 
       const marketItemIds = [...new Set(latestRows.map((row) => row.itemId))].sort((left, right) => left - right);
-      await db.transaction(async (tx) => {
+      const previous = await db.transaction(async (tx) => {
         await storeMarketItems(tx, marketItemIds, "realm");
+        const listings = await readRealmListings(tx, regionId, connectedRealmId);
 
         await writeCurrentMarket(tx, realmLatest, latestRows, regionId, connectedRealmId, runId, observedAt);
         for (const batch of batches(historyRows)) await tx.insert(realmSnapshots).values(batch);
@@ -329,7 +351,9 @@ export function createAuctionRefreshModule(dependencies: AuctionRefreshDependenc
           .update(auctionSyncRuns)
           .set({ status: "succeeded", observedAt, finishedAt: new Date(), rowCount: latestRows.length, lastError: null })
           .where(eq(auctionSyncRuns.id, runId));
+        return listings;
       });
+      await withoutFailing(() => recordRealmOutcomes(regionId, previous, latestRows));
 
       return { runId, observedAt, rowCount: latestRows.length, historyRowCount: historyRows.length };
     } catch (error) {

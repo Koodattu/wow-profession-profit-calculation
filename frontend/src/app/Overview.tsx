@@ -13,6 +13,8 @@ import Sparkline from "@/components/Sparkline";
 import WeekdayBars from "@/components/WeekdayBars";
 import { useWatchlistPrices } from "@/features/watchlist-prices";
 import { fetchBestCrafts, fetchMarketOverview, fetchMarketTiming, type CraftOpportunity, type ItemStats, type MarketOverview, type MoverPeriod, type Sector } from "@/lib/api";
+import { DAYS_NEEDED, earlyText } from "@/lib/early-days";
+import { FOREVER } from "@/lib/game";
 import { SECTOR_ICONS } from "@/lib/game-icons";
 import { useSelectedRealm } from "@/lib/selected-realm";
 import { WEEKDAY_NAMES } from "@/lib/server-time";
@@ -32,44 +34,46 @@ export default function Overview() {
 
   if (overview.failed) return <div className="panel"><Notice alert retry={overview.retry}>The market did not load.</Notice></div>;
 
+  const early = data && data.days < DAYS_NEEDED ? earlyText(data.days) : null;
+  const market = `/items?traded=true${FOREVER ? "" : "&expansion=12"}`;
   const movers = data?.movers?.[period];
   const periodSwitch = <Segmented<MoverPeriod> label="Compare with" options={PERIODS} value={period} onChange={setPeriod} />;
   const moverHead = <><th scope="col">Item</th><th scope="col">30 days</th><th scope="col" className="num">Price</th><th scope="col" className="num">Change</th></>;
   return <div className="grid gap-3">
-    <h1 className="sr-only">EU auction house today</h1>
-    <Sectors sectors={data?.sectors} period={period} />
+    <h1 className="sr-only">{FOREVER ? "WoW Forever" : "EU"} auction house today</h1>
+    {!early && <Sectors sectors={data?.sectors} period={period} />}
     <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-      <Panel title="Rising" actions={<>{periodSwitch}<More href={`/items?traded=true&expansion=12&sort=${SORT[period]}-desc`} label="All rising items" /></>}>
-        <Rows rows={movers?.up} loading={overview.loading} empty="Nothing traded rose in this period." head={moverHead}>
+      <Panel title="Rising" actions={<>{periodSwitch}<More href={`${market}&sort=${SORT[period]}-desc`} label="All rising items" /></>}>
+        <Rows rows={movers?.up} loading={overview.loading} empty={early ?? "Nothing traded rose in this period."} head={moverHead}>
           {({ item, stats }) => <><ItemCell item={item} /><td><Sparkline values={stats.spark} /></td><td className="num"><Money value={stats.price} /></td><td className="num"><Change value={stats[CHANGE[period]]} /></td></>}
         </Rows>
       </Panel>
-      <Panel title="Falling" actions={<>{periodSwitch}<More href={`/items?traded=true&expansion=12&sort=${SORT[period]}-asc`} label="All falling items" /></>}>
-        <Rows rows={movers?.down} loading={overview.loading} empty="Nothing traded fell in this period." head={moverHead}>
+      <Panel title="Falling" actions={<>{periodSwitch}<More href={`${market}&sort=${SORT[period]}-asc`} label="All falling items" /></>}>
+        <Rows rows={movers?.down} loading={overview.loading} empty={early ?? "Nothing traded fell in this period."} head={moverHead}>
           {({ item, stats }) => <><ItemCell item={item} /><td><Sparkline values={stats.spark} /></td><td className="num"><Money value={stats.price} /></td><td className="num"><Change value={stats[CHANGE[period]]} /></td></>}
         </Rows>
       </Panel>
       <Panel title={<Hint title="Buy low" tip="Cheaper than its usual price of the last two weeks, by enough to cover the 5% cut on resale.">Buy low</Hint>} actions={<More href="/flipping" label="All dips" />}>
-        <Rows rows={data?.dips} loading={overview.loading} empty="Nothing sells far enough below its usual price."
+        <Rows rows={data?.dips} loading={overview.loading} empty={early ?? "Nothing sells far enough below its usual price."}
           head={<><th scope="col">Item</th><th scope="col" className="num">Buy</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Profit</th></>}>
           {(row) => <><ItemCell item={row.item} /><td className="num"><Money value={row.buyPrice} /></td><td className="num text-muted"><Money value={row.sellPrice} /></td><td className="num text-positive">{percent(row.roi)}</td></>}
         </Rows>
       </Panel>
       <Panel title={<Hint title="Sell now" tip="At least 20% above the usual price and traded daily. Most prices this high come down within a week.">Sell now</Hint>} actions={<More href="/flipping?view=spikes" label="All spikes" />}>
-        <Rows rows={data?.spikes} loading={overview.loading} empty="Nothing sells far above its usual price."
+        <Rows rows={data?.spikes} loading={overview.loading} empty={early ?? "Nothing sells far above its usual price."}
           head={<><th scope="col">Item</th><th scope="col" className="num">Now</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Above</th></>}>
           {(row) => <><ItemCell item={row.item} /><td className="num"><Money value={row.stats.price} /></td><td className="num text-muted"><Money value={row.stats.typical} /></td><td className="num"><Change value={row.deviation} /></td></>}
         </Rows>
       </Panel>
       <BestCrafts />
-      <Panel title={<Hint title="Running out" tip="Far fewer units listed than in the last two weeks. Prices often follow.">Running out</Hint>} actions={<More href="/items?traded=true&expansion=12&sort=supply-asc" label="All items running out" />}>
-        <Rows rows={data?.shortages} loading={overview.loading} empty="No supply dropped noticeably."
+      <Panel title={<Hint title="Running out" tip="Far fewer units listed than in the last two weeks. Prices often follow.">Running out</Hint>} actions={<More href={`${market}&sort=supply-asc`} label="All items running out" />}>
+        <Rows rows={data?.shortages} loading={overview.loading} empty={early ?? "No supply dropped noticeably."}
           head={<><th scope="col">Item</th><th scope="col" className="num">Price</th><th scope="col" className="num">Listed</th><th scope="col" className="num">Supply</th></>}>
           {({ item, stats }) => <><ItemCell item={item} /><td className="num"><Money value={stats.price} /></td><td className="num text-muted">{stats.quantity.toLocaleString("en-GB")}</td><td className="num"><Change value={stats.supplyChange} /></td></>}
         </Rows>
       </Panel>
-      <Rhythm />
-      <Watched />
+      {!FOREVER && <Rhythm />}
+      <div className={FOREVER ? "grid md:col-span-2" : "contents"}><Watched /></div>
     </div>
   </div>;
 }
@@ -98,11 +102,18 @@ function Rows<T extends { item: { id: number } }>({ rows, loading, empty, head, 
   </table></div>;
 }
 
+const goods = (subcategory: string) => ({ category: "Trade Goods", subcategory });
+/** Forever has no timing page yet, so its market types open as a list. */
+const FOREVER_FILTERS: Record<string, Record<string, string>> = {
+  herbs: goods("Herb"), metal: goods("Metal & Stone"), cloth: goods("Cloth"), leather: goods("Leather"), enchanting: goods("Enchanting"),
+  parts: goods("Parts"), cooking: goods("Cooking"), potions: { category: "Consumable" }, food: { category: "Consumable", subcategory: "Food & Drink" },
+};
+
 const sectorChange = (sector: Sector, period: MoverPeriod) => period === "day" ? sector.change1d : period === "week" ? sector.change7d : sector.change30d;
 
 function Sectors({ sectors, period }: { sectors: Sector[] | undefined; period: MoverPeriod }) {
-  return <section aria-label="Markets by type" className="grid min-h-[70px] grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7 min-[104rem]:grid-cols-[repeat(13,minmax(0,1fr))]">
-    {sectors?.map((sector) => <Link key={sector.id} href={`/timing?sector=${sector.id}`} className="panel group flex flex-col gap-1 px-2.5 py-2 hover:bg-card-hover">
+  return <section aria-label="Markets by type" className={`grid min-h-[70px] grid-cols-2 gap-2 sm:grid-cols-4 ${FOREVER ? "lg:grid-cols-9" : "lg:grid-cols-7 min-[104rem]:grid-cols-[repeat(13,minmax(0,1fr))]"}`}>
+    {sectors?.map((sector) => <Link key={sector.id} href={FOREVER ? `/items?type=commodity&${new URLSearchParams(FOREVER_FILTERS[sector.id])}` : `/timing?sector=${sector.id}`} className="panel group flex flex-col gap-1 px-2.5 py-2 hover:bg-card-hover">
       <span className="flex items-center gap-1.5 text-xs text-muted group-hover:text-foreground"><ItemIcon icon={SECTOR_ICONS[sector.id]} size={18} /><span className="truncate">{sector.name}</span></span>
       <span className="flex items-center justify-between gap-2 text-sm font-semibold"><Change value={sectorChange(sector, period)} /><Sparkline values={sector.spark} width={58} height={18} /></span>
     </Link>)}

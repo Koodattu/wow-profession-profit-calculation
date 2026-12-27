@@ -20,7 +20,8 @@ export function moneyText(copper: number, exact = false): string {
 /** Large totals such as gold traded per day: 1.2M, 340k. */
 export function compactGold(copper: number): string {
   const gold = copper / 10_000;
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: Math.abs(gold) >= 10_000_000 ? 0 : 1 }).format(gold).replace("K", "k");
+  const size = Math.abs(gold);
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: size >= 10_000_000 && size < 1_000_000_000 ? 0 : 1 }).format(gold).replace("K", "k");
 }
 
 /** Every coin that a listing can carry, for auctions, tables and exports. */

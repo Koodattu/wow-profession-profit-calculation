@@ -7,6 +7,8 @@ import { runTrackedJob } from "../jobs/tracked-job";
 import type { AuctionRefreshResult } from "./auction-refresh";
 import { syncCommodities, syncRealmAuctions } from "./auction-sync";
 import { isFresh } from "./freshness-policy";
+import { saveOutcomes } from "./listing-recorder";
+import { recordMarketDay } from "./market-days";
 import { syncConnectedRealms } from "./realm-sync";
 import { ensureRegionExists } from "./region-sync";
 
@@ -320,5 +322,10 @@ const productionModule = createMarketRefreshCycleModule({
   },
 });
 
-export const runMarketRefreshCycle = productionModule.run;
+export const runMarketRefreshCycle: MarketRefreshCycleModule["run"] = async (regionId, trigger) => {
+  const result = await productionModule.run(regionId, trigger);
+  await saveOutcomes(regionId);
+  if (result.succeededScopes > 0) await recordMarketDay(regionId);
+  return result;
+};
 export const getMarketStatus = productionModule.getStatus;

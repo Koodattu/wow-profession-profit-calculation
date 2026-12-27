@@ -1,4 +1,4 @@
-import { isDatabaseId } from "./validation";
+import { isDatabaseId, requestRegion } from "./validation";
 import { Hono } from "hono";
 import { rankCrafts } from "../services/crafting-ranking";
 import { catalogItem } from "../services/item-catalog";
@@ -11,8 +11,8 @@ import { getProfessionRecipeValuations, getRecipeValuation, getRecipeValuations,
 const craftingRoutes = new Hono();
 
 /** Adds icons and how the output trades, which valuations themselves do not need. */
-async function withMarketContext<T extends { scenarios: RecipeScenario[] }>(valuations: T[]) {
-  const analytics = await getMarketAnalytics("eu");
+async function withMarketContext<T extends { scenarios: RecipeScenario[] }>(valuations: T[], region: string) {
+  const analytics = await getMarketAnalytics(region);
   return valuations.map((valuation) => ({
     ...valuation,
     scenarios: valuation.scenarios.map((scenario) => {
@@ -30,11 +30,13 @@ async function withMarketContext<T extends { scenarios: RecipeScenario[] }>(valu
 // ─── GET /best — Profitable recipes of every profession ─────────────
 
 craftingRoutes.get("/best", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const connectedRealmId = Number(c.req.query("connectedRealmId"));
   if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
   try {
-    const observation = await getObservation("eu");
-    const crafts = await rankCrafts("eu", connectedRealmId, observation?.key ?? "", await getMarketAnalytics("eu"));
+    const observation = await getObservation(region);
+    const crafts = await rankCrafts(region, connectedRealmId, observation?.key ?? "", await getMarketAnalytics(region));
     const summaries = await getItemSummaries(crafts.map((craft) => craft.outputItemId));
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     return c.json(crafts.map(({ outputItemId, ...craft }) => ({ item: summaries.get(outputItemId)!, ...craft })));
@@ -50,13 +52,13 @@ craftingRoutes.get("/recipes", async (c) => {
   if (rawIds.length === 0 || rawIds.length > 50 || rawIds.some((id) => !/^\d+$/.test(id) || !isDatabaseId(Number(id)))) {
     return c.json({ error: "Provide between 1 and 50 valid recipe IDs" }, 400);
   }
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const connectedRealmId = Number(c.req.query("connectedRealmId"));
   if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
 
   try {
-    return c.json(await withMarketContext(await getRecipeValuations([...new Set(rawIds.map(Number))], region, connectedRealmId)));
+    return c.json(await withMarketContext(await getRecipeValuations([...new Set(rawIds.map(Number))], region, connectedRealmId), region));
   } catch (err) {
     console.error("[Crafting] Error computing recipe batch:", err);
     return c.json({ error: "Failed to compute crafting costs" }, 500);
@@ -69,8 +71,8 @@ craftingRoutes.get("/professions/:professionId", async (c) => {
   const professionId = Number(c.req.param("professionId"));
   if (!isDatabaseId(professionId)) return c.json({ error: "Invalid profession ID" }, 400);
 
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const connectedRealmIdQuery = c.req.query("connectedRealmId");
   const connectedRealmId = connectedRealmIdQuery ? Number(connectedRealmIdQuery) : undefined;
   if (connectedRealmIdQuery && !isDatabaseId(connectedRealmId)) {
@@ -79,7 +81,7 @@ craftingRoutes.get("/professions/:professionId", async (c) => {
 
   try {
     const results = await getProfessionRecipeValuations(professionId, region, connectedRealmId);
-    return c.json(await withMarketContext(results));
+    return c.json(await withMarketContext(results, region));
   } catch (err) {
     console.error(`[Crafting] Error computing costs for profession ${professionId}:`, err);
     return c.json({ error: "Failed to compute crafting costs" }, 500);
@@ -92,8 +94,8 @@ craftingRoutes.get("/recipes/:recipeId/history", async (c) => {
   const recipeId = Number(c.req.param("recipeId"));
   if (!isDatabaseId(recipeId)) return c.json({ error: "Invalid recipe ID" }, 400);
 
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const rangeQuery = c.req.query("range") || "24h";
   if (!isHistoryRange(rangeQuery)) return c.json({ error: "Invalid history range" }, 400);
   const connectedRealmId = Number(c.req.query("connectedRealmId"));
@@ -118,8 +120,8 @@ craftingRoutes.get("/recipes/:recipeId", async (c) => {
   const recipeId = Number(c.req.param("recipeId"));
   if (!isDatabaseId(recipeId)) return c.json({ error: "Invalid recipe ID" }, 400);
 
-  const region = c.req.query("region") || "eu";
-  if (region !== "eu") return c.json({ error: "Only the EU region is available" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
   const connectedRealmIdQuery = c.req.query("connectedRealmId");
   const connectedRealmId = connectedRealmIdQuery ? Number(connectedRealmIdQuery) : undefined;
   if (connectedRealmIdQuery && !isDatabaseId(connectedRealmId)) {
@@ -128,7 +130,7 @@ craftingRoutes.get("/recipes/:recipeId", async (c) => {
 
   try {
     const result = await getRecipeValuation(recipeId, region, connectedRealmId);
-    return c.json((await withMarketContext([result]))[0]);
+    return c.json((await withMarketContext([result], region))[0]);
   } catch (err) {
     if (err instanceof RecipeNotFoundError) return c.json({ error: "Recipe not found" }, 404);
     console.error(`[Crafting] Error computing cost for recipe ${recipeId}:`, err);

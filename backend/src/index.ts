@@ -1,5 +1,6 @@
 import app from "./app";
 import { env } from "./config/env";
+import { game } from "./config/game";
 import { startScheduler, runInitialSync } from "./jobs/scheduler";
 import { initializeDatabase } from "./startup";
 import { loadSavedGearData } from "./services/gear-data-sync";
@@ -17,7 +18,7 @@ for (const regionId of ACTIVE_REGIONS) void getMarketAnalytics(regionId);
 startScheduler();
 runInitialSync().catch((err) => console.error("[Startup] Initial sync error:", err));
 
-console.log(`Copper backend running on port ${env.BACKEND_PORT}`);
+console.log(`Copper backend (${game.id}) running on port ${env.BACKEND_PORT}`);
 
 export default {
   port: env.BACKEND_PORT,

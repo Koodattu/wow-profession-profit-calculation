@@ -82,8 +82,8 @@ test("statistics follow recorded history and leave items nobody trades out of th
 });
 
 test("a dip is valued after the auction cut and against a tenth of the daily sales", async () => {
-  const { dips } = await get<{ dips: Array<Row & { buyPrice: number; sellPrice: number; profitPerUnit: number; units: number }> }>("/api/market/dips");
-  expect(dips.find((row) => row.item.id === cheap)).toMatchObject({ buyPrice: 600_000, sellPrice: 1_000_000, profitPerUnit: 350_000, units: 240 });
+  const { dips } = await get<{ dips: { rows: Array<Row & { buyPrice: number; sellPrice: number; profitPerUnit: number; units: number }> } }>("/api/market/dips");
+  expect(dips.rows.find((row) => row.item.id === cheap)).toMatchObject({ buyPrice: 600_000, sellPrice: 1_000_000, profitPerUnit: 350_000, units: 240 });
 });
 
 test("the market can be sorted by statistics, limited to traded items and asked for exact items", async () => {
@@ -98,7 +98,7 @@ test("the market can be sorted by statistics, limited to traded items and asked 
 
 test("realm flips compare one exact version, respect the budget and never assume a price above the local listing", async () => {
   type Flip = { item: { id: number }; buyRealmId: number; buyPrice: number; sellRealmId: number | null; sellPrice: number; profit: number };
-  const flips = async (query: string) => (await get<Flip[]>(`/api/market/realm-flips?${query}`)).filter((flip) => flip.item.id === realmItem);
+  const flips = async (query: string) => (await get<{ rows: Flip[] }>(`/api/market/realm-flips?${query}`)).rows.filter((flip) => flip.item.id === realmItem);
   // Sold at the home realm's own 40m, not the 50m asked elsewhere, minus 5%.
   expect(await flips(`connectedRealmId=${home}`)).toEqual([expect.objectContaining({ buyRealmId: bargain, buyPrice: 10_000_000, sellRealmId: home, sellPrice: 40_000_000, profit: 28_000_000 })]);
   expect(await flips(`connectedRealmId=${home}&budget=9999999`)).toEqual([]);

@@ -8,6 +8,7 @@ import { Rank, RankedText } from "@/components/ItemLink";
 import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import { Notice } from "@/components/Panel";
+import { FOREVER } from "@/lib/game";
 import { craftPlan, planEntryKey, useCraftPlan, validCraftCount, MAX_CRAFTS, type CraftPlanEntry } from "@/lib/craft-plan";
 import { usePlanPrices, valueCraftPlan } from "@/features/craft-plan";
 import WowheadLink from "@/app/WowheadLink";
@@ -33,8 +34,8 @@ export default function CraftPlanClient() {
   const realmName = prices.realm.options.find((option) => option.id === prices.realm.selectedId)?.label;
   const shoppingText = [
     "Copper craft plan, shopping list",
-    `Realm: ${realmName ?? "not selected"}`,
-    ...valuation.materials.map((material) => `${material.quantity} × ${material.itemName}${material.qualityRank ? ` R${material.qualityRank}` : ""} (item ${material.itemId})`),
+    `${FOREVER ? "Auction house" : "Realm"}: ${realmName ?? "not selected"}`,
+    ...valuation.materials.map((material) => `${material.quantity} × ${material.itemName}${material.qualityRank ? ` R${material.qualityRank}` : ""} (item ${material.itemId})${material.fromVendor ? ", from a vendor" : ""}`),
   ].join("\n");
 
   async function copyList() {
@@ -56,7 +57,7 @@ export default function CraftPlanClient() {
         <dl aria-label="Plan totals" className="flex flex-wrap gap-x-8 gap-y-2">
           <Total label="Materials" value={totals.cost} />
           <Total label="Sells for" value={totals.output} />
-          <Total label={<Hint title="Profit" tip="After materials and the 5% auction cut, at the lowest current listings. Bonus crafts and concentration are not counted.">Profit</Hint>} value={totals.profit} profit />
+          <Total label={<Hint title="Profit" tip={`After materials and the 5% auction cut, at the lowest current listings.${FOREVER ? "" : " Bonus crafts and concentration are not counted."}`}>Profit</Hint>} value={totals.profit} profit />
         </dl>
         <button type="button" className="button" onClick={prices.refresh} disabled={prices.loading || prices.realm.status === "selection-required"}
           title={prices.loadedAt ? `Prices loaded at ${prices.loadedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : undefined}>
@@ -106,7 +107,7 @@ export default function CraftPlanClient() {
                     <td className="fill min-w-48"><span className="flex items-center gap-2 py-1">
                       <ItemIcon icon={choice?.scenario.outputIcon} quality={choice?.scenario.outputItemQuality} fallback={recipe ? professionIcon(recipe.professionName) : undefined} size={28} />
                       <span className="min-w-0"><Link href={`/recipes/${entry.recipeId}?from=${encodeURIComponent("/craft-plan#plan-recipes")}`} className={`row-link block ${getItemQualityClass(choice?.scenario.outputItemQuality)}`}><ItemName>{name}</ItemName></Link>
-                        <span className="block text-xs text-muted">{choice || !prices.recipes ? <RankedText>{label}</RankedText> : "No longer available. Remove it or pick another scenario."}</span></span>
+                        <span className="block text-xs text-muted">{choice || !prices.recipes ? !FOREVER && <RankedText>{label}</RankedText> : "No longer available. Remove it or pick another scenario."}</span></span>
                     </span></td>
                     <td><QuantityInput crafts={entry.crafts} label={`Crafts for ${name} (${label})`} onChange={(count) => craftPlan.update(key, count)} /></td>
                     <td className="num">{choice ? (entry.crafts * choice.scenario.outputQuantity).toLocaleString("en-GB") : "–"}</td>
@@ -134,7 +135,7 @@ export default function CraftPlanClient() {
                 <span className="min-w-12 flex-none text-right font-medium">{material.quantity.toLocaleString("en-GB")}</span>
                 <ItemIcon icon={material.icon} quality={material.itemQuality} />
                 <WowheadLink type="item" id={material.itemId} href={`/items/${material.itemId}?from=${encodeURIComponent("/craft-plan#plan-shopping")}`} className={`row-link min-w-0 ${getItemQualityClass(material.itemQuality)}`}><ItemName>{material.itemName}</ItemName></WowheadLink>
-                <Rank value={material.qualityRank} />
+                <Rank value={material.qualityRank} />{material.fromVendor && <span className="text-xs text-muted">Vendor</span>}
                 <span className="ml-auto pl-3">{material.totalPrice === null ? <span className="text-muted">Not for sale</span> : <Money value={material.totalPrice} />}</span>
               </li>)}
             </ul> : <Notice>Loading materials…</Notice>}

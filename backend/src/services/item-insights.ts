@@ -1,10 +1,11 @@
 import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import { items } from "../db/schema";
-import { catalogItem } from "./item-catalog";
+import { catalogItem, vendorBuyPrice } from "./item-catalog";
 import { withIcon } from "./item-summaries";
 import { getMarketAnalytics } from "./market-analytics";
 import { reversionRate } from "./market-insights";
+import { getSales } from "./sales";
 
 interface RecipeLink extends Record<string, unknown> {
   recipeId: number;
@@ -16,8 +17,9 @@ interface RecipeLink extends Record<string, unknown> {
 
 /** Everything the item page shows beside its price history. */
 export async function getItemInsights(regionId: string, itemId: number, name: string) {
-  const [analytics, ranks, craftedBy, usedIn] = await Promise.all([
+  const [analytics, sales, ranks, craftedBy, usedIn] = await Promise.all([
     getMarketAnalytics(regionId),
+    getSales(regionId),
     db.select({ id: items.id, name: items.name, itemQuality: items.itemQuality, qualityRank: items.qualityRank })
       .from(items).where(and(eq(items.name, name), ne(items.id, itemId), isNotNull(items.qualityRank))).orderBy(items.qualityRank),
     db.execute<RecipeLink>(sql`
@@ -40,8 +42,10 @@ export async function getItemInsights(regionId: string, itemId: number, name: st
   const recipe = (row: RecipeLink) => ({ ...row, icon: row.outputItemId === null ? null : catalogItem(row.outputItemId)?.icon ?? null });
   return {
     stats,
-    reversion: analytics && stats?.steady && stats.deviation !== null ? reversionRate(analytics, stats.deviation) : null,
+    sales: sales.items.get(itemId) ?? null,
+    reversion: analytics && stats?.market === "commodity" && stats.steady && stats.deviation !== null ? reversionRate(analytics, stats.deviation) : null,
     vendorSell: catalogItem(itemId)?.vendorSell || null,
+    vendorBuy: vendorBuyPrice(itemId),
     ranks: ranks.map((rank) => ({ ...withIcon(rank), price: analytics?.stats.get(rank.id)?.price ?? null })),
     craftedBy: craftedBy.map(recipe),
     usedIn: usedIn.map(recipe),

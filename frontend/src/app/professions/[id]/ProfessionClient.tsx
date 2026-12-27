@@ -16,13 +16,17 @@ import { sortRows, type SortState } from "@/components/SortHeader";
 import Sparkline from "@/components/Sparkline";
 import { useProfessionValuation } from "@/features/profession-valuation";
 import { netProfit, type ProfessionDetail, type ProfessionRecipeCost, type RankScenario } from "@/lib/api";
+import { BASE_PATH, FOREVER } from "@/lib/game";
 import { professionIcon } from "@/lib/game-icons";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
+import { SOLD_TIP, soldText } from "@/lib/sales";
 
 const METRICS = [["cost", "Cost"], ["output", "Sells for"], ["profit", "Profit"], ["margin", "Margin"]] as const;
 type Metric = (typeof METRICS)[number][0];
-const SCENARIO_TIPS: Record<string, string> = {
+const SCENARIO_TIPS: Record<string, string> = FOREVER ? {
+  "rank:1:1": "Materials are the cheapest listings, or a vendor's price where that is lower.",
+} : {
   "rank:1:1": "Rank 1 materials, rank 1 result.",
   "rank:2:2": "Rank 2 materials, rank 2 result.",
   "rank:1:2": "Rank 1 materials raised to a rank 2 result with concentration.",
@@ -60,7 +64,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
     for (const [key, value] of Object.entries(values)) {
       if (value) next.set(key, value); else next.delete(key);
     }
-    window.history.replaceState(null, "", `/professions/${profession.id}${next.size ? `?${next}` : ""}`);
+    window.history.replaceState(null, "", `${BASE_PATH}/professions/${profession.id}${next.size ? `?${next}` : ""}`);
   }
 
   const categories = new Map(profession.categories.map((category) => [category.id, category.name]));
@@ -96,7 +100,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
     {valuation.status === "selection-required" ? <Notice>Pick your realm at the top to value recipes.</Notice>
       : valuation.status === "loading" ? <Notice>Loading recipe prices…</Notice>
       : valuation.status === "error" ? <Notice alert><p>Recipe prices did not load.</p><button type="button" className="button mt-3" onClick={valuation.retry}>Retry prices</button></Notice>
-      : rows.length === 0 ? <Notice><p>No recipes match these filters.</p><button type="button" className="button mt-3" onClick={() => window.history.replaceState(null, "", `/professions/${profession.id}`)}>Reset filters</button></Notice>
+      : rows.length === 0 ? <Notice><p>No recipes match these filters.</p><button type="button" className="button mt-3" onClick={() => window.history.replaceState(null, "", `${BASE_PATH}/professions/${profession.id}`)}>Reset filters</button></Notice>
       : <div className="scroll-area" role="region" aria-label={`${profession.name} recipe prices`} tabIndex={0}>
         <div className="row-clip min-w-[1400px]"><table className="grid-table [&_td]:px-2 [&_thead_th]:sticky [&_thead_th]:z-2 [&_thead_th]:px-2">
           <thead>
@@ -112,7 +116,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
               }))}
               <th scope="col" className="num top-[30px] border-l border-border"><Hint title="Usual" tip="Median daily price of the last 14 days for what one craft makes.">Usual</Hint></th>
               <th scope="col" className="num top-[30px]">Week</th>
-              <th scope="col" className="num top-[30px]"><Hint title="Gone a day" tip="Units that leave the auction house in a day. Most are sold, some are cancelled or expire.">Gone a day</Hint></th>
+              <th scope="col" className="num top-[30px]"><Hint title="Sold a day" tip={SOLD_TIP}>Sold a day</Hint></th>
               <th scope="col" className="top-[30px]">30 days</th>
             </tr>
           </thead>
@@ -126,7 +130,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
         </table></div>
       </div>}
     <div className="flex flex-wrap gap-x-4 border-t border-border px-3 py-1 text-xs text-muted">
-      <span>Prices are for one craft. Profit is after materials and the 5% auction cut, without bonus crafts or saved materials.</span>
+      <span>Prices are for one craft. Profit is after materials and the 5% auction cut{!FOREVER && ", without bonus crafts or saved materials"}.</span>
       <Link href="/craft-plan" className="ml-auto text-accent hover:underline">Craft plan</Link>
     </div>
   </section>;
@@ -142,7 +146,7 @@ function RecipeRow({ recipe, href, fallbackIcon }: { recipe: ProfessionRecipeCos
   const quantity = product?.outputQuantity ?? 1;
   const name = <th scope="row" className="sticky left-0 z-1 max-w-72 bg-card max-sm:max-w-44">
     <span className="flex items-center gap-2"><ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} fallback={fallbackIcon} />
-      <WowheadLink href={href} type="spell" id={recipe.recipeId} className={`row-link min-w-0 ${getItemQualityClass(product?.outputItemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
+      <WowheadLink href={href} {...(FOREVER && product?.outputItemId ? { type: "item", id: product.outputItemId } : { type: "spell", id: recipe.recipeId })} className={`row-link min-w-0 ${getItemQualityClass(product?.outputItemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
       {quantity > 1 && <span className="text-xs text-muted">×{quantity}</span>}</span>
   </th>;
   if (projection.kind === "salvage") return <tr>{name}<td colSpan={COLUMN_COUNT - 1} className="border-l border-border/60">
@@ -165,7 +169,7 @@ function RecipeRow({ recipe, href, fallbackIcon }: { recipe: ProfessionRecipeCos
     })}
     <Cell className="border-l border-border/60"><Money value={market?.typical == null ? null : market.typical * quantity} /></Cell>
     <Cell><Change value={market?.change7d} /></Cell>
-    <Cell>{market?.movedPerDay == null ? <span className="text-muted">–</span> : Math.round(market.movedPerDay).toLocaleString("en-GB")}</Cell>
+    <Cell>{market?.movedPerDay == null ? <span className="text-muted">–</span> : soldText(market.movedPerDay)}</Cell>
     <td>{market && <Sparkline values={market.spark} />}</td>
   </tr>;
 }

@@ -235,6 +235,19 @@ async function getRealmHistory(
   return groupHistory(rows, itemIds, "hourly");
 }
 
+/** Daily figures of an item whose hourly prices are not kept, over the whole region. */
+async function getMarketDays(tx: HistoryTransaction, itemId: number, regionId: string, range: HistoryRange): Promise<MarketHistoryPoint[]> {
+  const cutoff = getTimeRangeCutoff(range);
+  const rows = await tx.execute<{ time: string; price: number; quantity: number }>(sql`
+    SELECT day::text AS time, round(prices[position])::float8 AS price, round(quantities[position])::float8 AS quantity
+    FROM market_days, array_position(item_ids, ${itemId}) AS position
+    WHERE region_id = ${regionId} AND market = 'realm' AND position IS NOT NULL
+      ${cutoff ? sql`AND day >= ${cutoff.toISOString().slice(0, 10)}::date` : sql``}
+    ORDER BY day DESC
+  `);
+  return Array.from(rows, (row) => normalizePoint({ itemId, time: row.time, min_price: row.price, avg_price: null, median_price: null, max_price: null, total_quantity: row.quantity }, "daily"));
+}
+
 export async function getMarketHistories(request: MarketHistoryRequest): Promise<Map<number, MarketHistoryPoint[]>> {
   const { regionId, range, connectedRealmId, type = "auto" } = request;
   const itemIds = [...new Set(request.itemIds)];
@@ -250,6 +263,9 @@ export async function getMarketHistories(request: MarketHistoryRequest): Promise
     const realmHistory = type === "commodity"
       ? new Map<number, MarketHistoryPoint[]>()
       : await getRealmHistory(tx, realmIds, regionId, range, connectedRealmId);
+    if (type === "realm" && connectedRealmId === undefined && useDailyTable(range)) {
+      for (const id of itemIds) if (!realmHistory.get(id)?.length) realmHistory.set(id, await getMarketDays(tx, id, regionId, range));
+    }
     return { commodityHistory, realmHistory };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 

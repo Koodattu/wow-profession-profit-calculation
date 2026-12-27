@@ -8,6 +8,7 @@ import Money from "@/components/Money";
 import Segmented from "@/components/Segmented";
 import WatchButton from "@/components/WatchButton";
 import { fetchItemInsights, type Item } from "@/lib/api";
+import { FOREVER, wowheadTooltip, wowheadUrl } from "@/lib/game";
 import { updateHistoryQuery, useLinkedHistoryRealm } from "@/lib/history-view";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { useApi } from "@/lib/use-api";
@@ -28,7 +29,7 @@ export default function ItemDetailClient({ item, backHref = "/items" }: { item: 
   const query = useSearchParams();
   const view: View = query?.get("view") === "history" ? "history" : "offers";
   const scope = query?.get("scope") === "eu" ? "eu" : "realm";
-  const linked = useLinkedHistoryRealm(hasRealmListings);
+  const linked = useLinkedHistoryRealm(hasRealmListings || FOREVER);
   const { data: insights } = useApi(String(item.id), () => fetchItemInsights(item.id));
   const backLabel = BACK_LABELS.find(([path]) => backHref.startsWith(path))?.[1] ?? "market";
   function setView(next: View) {
@@ -52,7 +53,7 @@ export default function ItemDetailClient({ item, backHref = "/items" }: { item: 
         {insights?.ranks.map((rank) => <Link key={rank.id} href={`/items/${rank.id}?from=${encodeURIComponent(backHref)}`} aria-label={`Rank ${rank.qualityRank}`} className="button"><Rank value={rank.qualityRank} /><Money value={rank.price} /></Link>)}
       </nav>}
       <WatchButton itemId={item.id} name={item.name} labelled />
-      <a className="button" href={`https://www.wowhead.com/item=${item.id}`} data-wowhead={`item=${item.id}`} target="_blank" rel="noopener noreferrer">Wowhead</a>
+      <a className="button" href={wowheadUrl("item", item.id)} data-wowhead={wowheadTooltip("item", item.id)} target="_blank" rel="noopener noreferrer">Wowhead</a>
     </header>
     {insights && <ItemFacts insights={insights} />}
     <div className="grid gap-3 xl:has-[>aside]:grid-cols-[minmax(0,1fr)_auto]">

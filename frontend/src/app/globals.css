@@ -278,15 +278,18 @@ p {
     background: var(--background);
     padding: 2px;
   }
-  .segmented button {
+  .segmented :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 26px;
     border-radius: 4px;
     padding: 0 10px;
     font-size: 12px;
     color: var(--muted);
   }
-  .segmented button:hover { color: var(--foreground); }
-  .segmented button[aria-pressed="true"] { background: #4a3b30; color: var(--foreground); }
+  .segmented :is(button, a):hover { color: var(--foreground); }
+  .segmented :is([aria-pressed="true"], [aria-current]) { background: #4a3b30; color: var(--foreground); }
 
   /* The game's own tooltip: dark blue glass, light rim, gold title. */
   .game-tip {
@@ -317,7 +320,7 @@ p {
     .grid-table tbody th { height: 44px; }
     .control,
     .button,
-    .segmented button,
+    .segmented :is(button, a),
     .sort-button { min-height: 44px; }
     .control { font-size: 16px; }
   }

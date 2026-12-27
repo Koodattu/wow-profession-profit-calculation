@@ -4,11 +4,9 @@ import { realmVariants } from "../db/schema";
 import { getGearData } from "./gear-data";
 import { decodeGear } from "./gear-decoder";
 import { catalogItem, petVersion, type PetVersion } from "./item-catalog";
-import { AUCTION_CUT } from "./profit-policy";
+import { AUCTION_CUT, MAX_PRICE } from "./profit-policy";
 
 const MIN_REALMS = 20;
-// Above this, listings are mostly placeholders nobody expects to sell.
-const MAX_PRICE = 2_000_000 * 10_000;
 const MAX_ROI = 9;
 
 interface VariantMarket {
@@ -72,18 +70,15 @@ export interface RealmFlipQuery {
   observationKey: string;
   direction: "to" | "from";
   kind?: FlipKind;
-  /** Highest price to pay, in copper. */
-  budget?: number;
-  limit: number;
 }
 
-type Candidate = Omit<RealmFlip, "itemLevel" | "pet">;
+export type RealmFlipCandidate = Omit<RealmFlip, "itemLevel" | "pet">;
 
 /**
  * Exact item versions bought on one realm and sold on another. The usual price
  * is the lower quartile of realms, because one realm's high listing is not a sale.
  */
-export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlip[]> {
+export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCandidate[]> {
   const { regionId, connectedRealmId, direction } = query;
   let entry = cache.get(regionId);
   if (entry?.key !== query.observationKey) {
@@ -95,22 +90,22 @@ export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlip[]
     SELECT item_id, variant_id, min_buyout AS price FROM realm_latest WHERE region_id = ${regionId} AND connected_realm_id = ${connectedRealmId}
   `)]);
   const here = new Map(local.map((row) => [`${row.item_id}:${row.variant_id}`, Number(row.price)]));
-  const flips: Candidate[] = [];
+  const flips: RealmFlipCandidate[] = [];
   for (const { itemId, variantId, realms, usual, cheapest } of markets) {
     if (query.kind && kindOf(itemId) !== query.kind) continue;
     const price = here.get(`${itemId}:${variantId}`) ?? null;
     const trade = direction === "to"
       ? cheapest.realmId === connectedRealmId ? null : { buyRealmId: cheapest.realmId, buyPrice: cheapest.price, sellRealmId: connectedRealmId, sellPrice: Math.min(price ?? usual, usual), competing: price }
       : price === null ? null : { buyRealmId: connectedRealmId, buyPrice: price, sellRealmId: null, sellPrice: usual, competing: usual };
-    if (!trade || (query.budget !== undefined && trade.buyPrice > query.budget)) continue;
+    if (!trade) continue;
     const profit = Math.floor(trade.sellPrice * (1 - AUCTION_CUT)) - trade.buyPrice;
     const roi = profit / trade.buyPrice;
     if (profit >= 100 * 10_000 && roi >= 0.15 && roi <= MAX_ROI) flips.push({ itemId, variantId, realms, ...trade, profit, roi });
   }
-  return describeVariants(flips.sort((a, b) => b.profit - a.profit).slice(0, query.limit));
+  return flips.sort((a, b) => b.profit - a.profit);
 }
 
-async function describeVariants(flips: Candidate[]): Promise<RealmFlip[]> {
+export async function describeVariants(flips: RealmFlipCandidate[]): Promise<RealmFlip[]> {
   if (flips.length === 0) return [];
   const variants = new Map((await db.select().from(realmVariants).where(inArray(realmVariants.id, flips.map((flip) => flip.variantId)))).map((row) => [row.id, row]));
   const gear = getGearData();

@@ -127,6 +127,13 @@
       "when": 1797696776279,
       "tag": "0017_indexed_history",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798404476969,
+      "tag": "0018_listing_outcomes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { FOREVER } from "./game";
 import type {
   ProfessionRecipeCost,
   RankScenario,
@@ -5,7 +6,8 @@ import type {
   RecipeProfitResult,
 } from "./api";
 
-export const NORMAL_SCENARIOS = [
+/** Forever has no crafting ranks. Its recipes use the key of rank 1. */
+export const NORMAL_SCENARIOS = FOREVER ? [{ scenarioKey: "rank:1:1", label: "One craft" }] as const : [
   { scenarioKey: "rank:1:1", label: "Pure R1" },
   { scenarioKey: "rank:2:2", label: "Pure R2" },
   { scenarioKey: "rank:1:2", label: "Conc R1→R2" },

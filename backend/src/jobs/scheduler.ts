@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { game } from "../config/game";
 import { ACTIVE_REGIONS } from "../config/regions";
 import { runMarketRefreshCycle } from "../services/market-refresh-cycle";
 import { runPriceMaintenance } from "../services/price-maintenance";
@@ -38,10 +39,10 @@ export function startScheduler(): void {
 
   schedulerGlobalState.__wowSchedulerStarted = true;
 
-  cron.schedule("30 4 * * *", () => runTrackedJob("gear-reference", syncGearData), { noOverlap: true, name: "daily-gear-reference" });
+  if (game.id === "retail") cron.schedule("30 4 * * *", () => runTrackedJob("gear-reference", syncGearData), { noOverlap: true, name: "daily-gear-reference" });
 
   cron.schedule(
-    "5 * * * *",
+    `${game.refreshMinute} * * * *`,
     () => runForEachRegion("Hourly market refresh", async (regionId) => {
       await runMarketRefreshCycle(regionId, "scheduled");
       void getMarketAnalytics(regionId);
@@ -56,7 +57,7 @@ export function startScheduler(): void {
   );
 
   cron.schedule(
-    "15 3 * * *",
+    `${game.refreshMinute + 10} 3 * * *`,
     () => runTrackedJob("price-history-maintenance", runPriceMaintenance),
     { noOverlap: true, name: "daily-price-history-maintenance" },
   );
@@ -71,7 +72,7 @@ export function startScheduler(): void {
 }
 
 export async function runInitialSync(): Promise<void> {
-  await runTrackedJob("gear-reference", syncGearData).catch((error) => console.error("[GearData] Keeping cached reference:", error));
+  if (game.id === "retail") await runTrackedJob("gear-reference", syncGearData).catch((error) => console.error("[GearData] Keeping cached reference:", error));
   await runForEachRegion("Startup data sync", async (regionId) => {
     await runMarketRefreshCycle(regionId, "startup");
     void getMarketAnalytics(regionId);

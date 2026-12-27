@@ -25,10 +25,10 @@ try {
       now: () => new Date(now - hoursAgo * 3_600_000),
       realmHistoryIntervalHours: 1,
       source: {
-        fetchCommodityAuctions: async () => commodityItems.map((item) => ({
+        fetchCommodityAuctions: async () => ({ auctions: commodityItems.map((item) => ({
           item: { id: item.id }, quantity: 100 + item.id % 100,
           unit_price: (item.is_reagent ? 10_000 : 500_000) + item.id % 100 * 100 + hoursAgo * 100,
-        })),
+        })) }),
         fetchRealmAuctions: async (_region, realmId) => realmId === 3 ? [] : realmItems.map((item) => ({
           id: item.id * 10 + realmId, item: { id: item.id }, quantity: 1,
           buyout: 1_000_000 * realmId + item.id % 100 * 1_000 + hoursAgo * 1_000, time_left: "LONG",

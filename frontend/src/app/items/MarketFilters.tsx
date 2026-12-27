@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Segmented from "@/components/Segmented";
 import { useItemFilterOptions } from "@/features/item-browser";
+import { FOREVER } from "@/lib/game";
 import { copperToGold, EXPANSION_OPTIONS, FILTER_KEYS, goldToCopper, RARITY_OPTIONS } from "@/lib/market-filters";
 
 type Change = (values: Record<string, string | null>) => void;
@@ -14,7 +15,7 @@ const labels: Record<string, string> = {
   minPrice: "Min price", maxPrice: "Max price", minQuantity: "Min listed", maxQuantity: "Max listed", traded: "Trade",
 };
 const valueLabels: Record<string, string> = {
-  commodity: "Commodities", realm: "Realm items", exact: "Exact name", reagent: "Reagents", crafted: "Crafted items",
+  commodity: "Commodities", realm: FOREVER ? "Gear and other" : "Realm items", exact: "Exact name", reagent: "Reagents", crafted: "Crafted items",
   listed: "In stock", unlisted: "Not listed", none: "Unranked", unknown: "Unknown", true: "Daily",
 };
 const displayValue = (value: string) => Object.hasOwn(valueLabels, value) ? valueLabels[value] : value;
@@ -71,15 +72,15 @@ export default function MarketFilters({ params, search, onSearch, onChange, onCl
     </div>}
     <div id="market-filters" className={`grid-cols-2 gap-x-3 gap-y-2 p-2.5 sm:grid-cols-3 lg:grid lg:grid-cols-1 ${open ? "grid" : "hidden"}`}>
       <input type="search" maxLength={100} aria-label="Search items" placeholder="Name or item ID" value={search} onChange={(event) => onSearch(event.target.value)} className="control col-span-full" />
-      <div className="col-span-full"><Segmented<MarketType> label="Market type" options={[["all", "All"], ["commodity", "Commodities"], ["realm", "Realm"]]}
+      <div className="col-span-full"><Segmented<MarketType> label="Market type" options={[["all", "All"], ["commodity", "Commodities"], ["realm", FOREVER ? "Other" : "Realm"]]}
         value={type === "commodity" || type === "realm" ? type : "all"} onChange={(next) => onChange({ type: next === "all" ? null : next })} /></div>
       {options.failed && <p className="col-span-full text-xs text-muted" role="alert">Some choices did not load. Other filters still work. <button type="button" className="text-accent underline pointer-coarse:min-h-11" onClick={options.retry}>Retry filter options</button></p>}
-      {choice("Expansion", "expansion", EXPANSION_OPTIONS, "All")}
+      {!FOREVER && choice("Expansion", "expansion", EXPANSION_OPTIONS, "All")}
       {choice("Category", "category", [...categories.map(option => [option.name, option.name] as const), ["unknown", "Uncategorized"]], "All")}
       {category && category !== "unknown" && choice("Subcategory", "subcategory", subcategories.map(value => [value, value]), "All")}
-      {choice("Profession", "profession", (options.data?.professions ?? []).map(option => [String(option.id), option.name.startsWith(`${option.expansion} `) ? option.name : `${option.expansion} ${option.name}`]))}
+      {choice("Profession", "profession", (options.data?.professions ?? []).map(option => [String(option.id), FOREVER || option.name.startsWith(`${option.expansion} `) ? option.name : `${option.expansion} ${option.name}`]))}
       {choice("Crafting use", "usage", [["reagent", "Reagents"], ["crafted", "Crafted items"]])}
-      {choice("Crafting rank", "rank", [["1", "Rank 1"], ["2", "Rank 2"], ["3", "Rank 3"], ["4", "Rank 4"], ["5", "Rank 5"], ["none", "Unranked"]])}
+      {!FOREVER && choice("Crafting rank", "rank", [["1", "Rank 1"], ["2", "Rank 2"], ["3", "Rank 3"], ["4", "Rank 4"], ["5", "Rank 5"], ["none", "Unranked"]])}
       {choice("Rarity", "rarity", RARITY_OPTIONS)}
       {choice("Equipment slot", "slot", (options.data?.slots ?? []).map(value => [value, value]))}
       {choice("Availability", "availability", [["listed", "In stock"], ["unlisted", "Not listed"]])}

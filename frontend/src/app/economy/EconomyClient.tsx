@@ -1,0 +1,140 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import HistoryLineChart from "@/app/HistoryLineChart";
+import Change from "@/components/Change";
+import Hint from "@/components/Hint";
+import Money from "@/components/Money";
+import { Notice } from "@/components/Panel";
+import Segmented from "@/components/Segmented";
+import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
+import Sparkline from "@/components/Sparkline";
+import { fetchMarketTotals, type MarketPoint, type MarketType } from "@/lib/api";
+import { FOREVER } from "@/lib/game";
+import { RARITY_OPTIONS } from "@/lib/market-filters";
+import { compactGold } from "@/lib/money";
+import { setQuery } from "@/lib/set-query";
+import { useApi } from "@/lib/use-api";
+
+type Market = "all" | "commodity" | "realm";
+type Span = "30" | "90" | "365" | "all";
+const MARKETS: ReadonlyArray<readonly [Market, string]> = [["all", "All"], ["commodity", "Commodities"], ["realm", FOREVER ? "Gear and other" : "Realm items"]];
+/** Retail has a long record of commodities and a short one of everything else. */
+const DEFAULT_MARKET: Market = FOREVER ? "all" : "commodity";
+const SPANS: ReadonlyArray<readonly [Span, string]> = [["30", "30d"], ["90", "90d"], ["365", "1y"], ["all", "All"]];
+const DAY_MS = 86_400_000;
+
+const VALUE_TIP = `Every listed unit at its item's lowest price.${FOREVER ? "" : " Prices above 2 million gold are left out."}`;
+const TRADED_TIP = "Units sold at the item's lowest price. Estimated from listings that disappear.";
+const gold = (copper: number) => `${compactGold(copper)}g`;
+const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
+const typeName = (value: string | null | undefined) => value ?? "Unknown";
+const typeId = (value: string | null | undefined) => value ?? "unknown";
+
+export default function EconomyClient() {
+  const params = useSearchParams();
+  const market = MARKETS.find(([key]) => key === params.get("type"))?.[0] ?? DEFAULT_MARKET;
+  const rarity = RARITY_OPTIONS.find(([key]) => /^\d$/.test(key) && key === params.get("rarity"))?.[0] ?? "";
+  const category = params.get("category") ?? undefined;
+  const subcategory = category === undefined ? undefined : params.get("subcategory") ?? undefined;
+  const query = { type: market, category, subcategory, rarity: rarity || undefined };
+  const totals = useApi(JSON.stringify(query), () => fetchMarketTotals(query));
+  const { data } = totals;
+  const select = (type: MarketType | null) => setQuery({ category: type && typeId(type.category), subcategory: type?.subcategory === undefined ? null : typeId(type.subcategory) });
+
+  return <div className="panel fill-page">
+    <div className="panel-head">
+      <h1 className="font-title mr-2 text-lg leading-none">Economy</h1>
+      <Segmented<Market> label="Market" options={MARKETS} value={market} onChange={(next) => setQuery({ type: next === DEFAULT_MARKET ? null : next, category: null, subcategory: null })} />
+      <select aria-label="Rarity" className={`control px-2 ${rarity ? "border-accent/60" : ""}`} value={rarity} onChange={(event) => setQuery({ rarity: event.target.value || null })}>
+        <option value="">Any rarity</option>
+        {RARITY_OPTIONS.filter(([value]) => /^[0-7]$/.test(value)).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+    </div>
+    {totals.failed ? <Notice alert retry={totals.retry}>The market totals did not load.</Notice>
+      : !data ? <Notice>Adding up the market…</Notice>
+      : data.types.length === 0 ? <Notice>{rarity ? "Nothing of this rarity is listed." : "The first totals show up after the next price update."}</Notice>
+      : <div className={`fill-column gap-px bg-border lg:flex-row ${totals.loading ? "opacity-60" : ""}`}>
+        <Types types={data.types} category={category} subcategory={subcategory} onSelect={select} />
+        <Charts key={market} points={data.points} name={subcategory ?? category} market={market} category={category} subcategory={subcategory} rarity={rarity} />
+      </div>}
+  </div>;
+}
+
+function Types({ types, category, subcategory, onSelect }: { types: MarketType[]; category?: string; subcategory?: string; onSelect(type: MarketType | null): void }) {
+  const [sort, setSort] = useState<SortState>({ key: "value", direction: "desc" });
+  const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
+  const sorted = (rows: MarketType[], name: "category" | "subcategory") => sortRows(rows, sort, (row, key) => key === "name" ? typeName(row[name]) : row[key as "value"]);
+  const children = sorted(types.filter((type) => type.subcategory !== undefined), "subcategory");
+  const rows = sorted(types.filter((type) => type.subcategory === undefined), "category")
+    .flatMap((type) => typeId(type.category) === category && children.length > 1 ? [type, ...children] : [type]);
+  return <div className="fill-column min-w-0 bg-card lg:max-w-[900px]">
+    <div className="scroll-area" role="region" aria-label="Types of items" tabIndex={0}>
+      <table className="grid-table sticky-head min-w-[760px]">
+        <thead><tr>
+          <SortHeader label="Type" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+          {header("Listed value", "value", VALUE_TIP)}
+          {header("Week", "change7d", "Listed value against a week ago.")}
+          {header("Month", "change30d", "Listed value against a month ago.")}
+          {header("Traded a day", "traded", `${TRADED_TIP} Average of the last week.`)}
+          {header("Units", "units")}
+          {header("Items", "items", "Different items listed.")}
+          <th scope="col">30 days</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((type) => {
+            const child = type.subcategory !== undefined;
+            const active = child ? typeId(type.subcategory) === subcategory : typeId(type.category) === category && subcategory === undefined;
+            const name = typeName(child ? type.subcategory : type.category);
+            return <tr key={`${type.category}:${child ? typeId(type.subcategory) : ""}`} className={active ? "bg-card-hover" : ""}>
+              <th scope="row" className={child ? "pl-7" : ""}><button type="button" aria-pressed={active} onClick={() => onSelect(active && !child ? null : active ? { ...type, subcategory: undefined } : type)}
+                className={`row-link flex h-full w-full items-center text-left ${active ? "font-semibold" : child ? "font-normal text-muted" : "font-normal"}`}>{name}</button></th>
+              <td className="num font-medium"><Money value={type.value} compact /></td>
+              <td className="num"><Change value={type.change7d} /></td><td className="num"><Change value={type.change30d} /></td>
+              <td className="num"><Money value={type.traded} compact /></td>
+              <td className="num">{whole(type.units)}</td><td className="num">{whole(type.items)}</td>
+              <td><Sparkline values={type.spark} width={96} /></td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>;
+}
+
+function Charts({ points, name, market, category, subcategory, rarity }: { points: MarketPoint[]; name?: string; market: Market; category?: string; subcategory?: string; rarity: string }) {
+  const [span, setSpan] = useState<Span>("all");
+  const title = name === "unknown" ? "Unknown" : name ?? (market === "all" ? "Whole market" : MARKETS.find(([key]) => key === market)![1]);
+  const last = points.at(-1);
+  const from = span === "all" || !last ? -Infinity : Date.parse(last.day) - Number(span) * DAY_MS;
+  const data = points.filter((point) => Date.parse(point.day) >= from).map(({ day, ...point }) => ({ time: day, ...point }));
+  const filters = new URLSearchParams({ ...(market === "all" ? {} : { type: market }), ...(category ? { category } : {}), ...(subcategory ? { subcategory } : {}), ...(rarity ? { rarity } : {}) });
+  const chart = (key: keyof MarketPoint, label: string, format: (value: number) => string, type: "line" | "bar", compact = true) =>
+    <HistoryLineChart range="6m" data={data} title={label} series={[{ key, label, color: type === "bar" ? "var(--chart-secondary)" : "var(--accent)", type }]} formatValue={format} compact={compact} />;
+  return <section className="fill-column min-w-0 bg-card" aria-labelledby="economy-title">
+    <div className="panel-head">
+      <h2 id="economy-title" className="mr-auto">{title}</h2>
+      <Link href={`/items${filters.size ? `?${filters}` : ""}`} className="text-xs text-accent hover:underline">Show items</Link>
+      <Segmented<Span> label="History range" options={SPANS} value={span} onChange={setSpan} />
+    </div>
+    <div className="scroll-area p-3">
+      {last && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+        <Fact label="Listed value" tip={VALUE_TIP}><Money value={last.value} compact /></Fact>
+        <Fact label="Units"><strong className="font-medium">{whole(last.units)}</strong></Fact>
+        <Fact label="Items"><strong className="font-medium">{whole(last.items)}</strong></Fact>
+      </dl>}
+      {data.length < 2 ? <Notice>The charts need a second day of prices.</Notice> : <div className="grid gap-4">
+        {chart("value", "Listed value", gold, "line", false)}
+        {data.filter((point) => point.traded !== null).length > 1 && chart("traded", "Gold traded a day", gold, "bar")}
+        {chart("units", "Units listed", (value) => compactGold(value * 10_000), "bar")}
+        {chart("items", "Items listed", whole, "line")}
+      </div>}
+    </div>
+  </section>;
+}
+
+function Fact({ label, tip, children }: { label: string; tip?: string; children: React.ReactNode }) {
+  return <div className="flex gap-1.5"><dt className="text-muted">{tip ? <Hint tip={tip}>{label}</Hint> : label}</dt><dd>{children}</dd></div>;
+}

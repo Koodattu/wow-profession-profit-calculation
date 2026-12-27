@@ -1,8 +1,10 @@
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { env } from "../config/env";
+import { game } from "../config/game";
 import { db } from "../db";
 import { items } from "../db/schema";
 import { blizzardClient } from "./blizzard";
+import { catalogMetadata } from "./item-catalog";
 import { BlizzardHttpError, type BlizzardClient } from "./blizzard-client";
 
 interface BlizzardItemDetail {
@@ -54,7 +56,8 @@ export async function syncPendingItemMetadata(regionId: string, dependencies: {
       and(eq(items.metadataStatus, "complete"), isNull(items.itemClass), isNull(items.metadataUpdatedAt)),
     ))
     .orderBy(desc(items.isReagent), desc(items.isCraftedOutput), desc(items.id))
-    .limit(env.ITEM_METADATA_BATCH_SIZE);
+    // The Forever catalog answers for nearly every item without a request.
+    .limit(game.id === "forever" ? 20_000 : env.ITEM_METADATA_BATCH_SIZE);
   if (pending.length === 0) return { attempted: 0, succeeded: 0, failed: 0, unavailable: 0 };
 
   let nextIndex = 0;
@@ -65,6 +68,12 @@ export async function syncPendingItemMetadata(regionId: string, dependencies: {
   async function worker(): Promise<void> {
     while (nextIndex < pending.length) {
       const row = pending[nextIndex++]!;
+      const known = catalogMetadata(row.id);
+      if (known) {
+        await store.update(items).set({ ...known, metadataStatus: "complete", metadataUpdatedAt: now() }).where(eq(items.id, row.id));
+        succeeded++;
+        continue;
+      }
       try {
         const item = await client.get<BlizzardItemDetail>(regionId, `/data/wow/item/${row.id}`, "static");
         await store

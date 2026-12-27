@@ -1,4 +1,5 @@
 import { eq, and } from "drizzle-orm";
+import { getRegion } from "../config/regions";
 import { db } from "../db";
 import { connectedRealms, realms } from "../db/schema";
 import { blizzardClient } from "./blizzard";
@@ -29,6 +30,16 @@ interface ConnectedRealmDetail {
 
 export async function syncConnectedRealms(regionId: string): Promise<void> {
   await ensureRegionExists(regionId);
+
+  const { auctionHouse, name } = getRegion(regionId);
+  if (auctionHouse) {
+    // Forever has no realms. Its auction house fills the place of the only one.
+    const { id } = auctionHouse;
+    await db.insert(connectedRealms).values({ id, regionId }).onConflictDoNothing();
+    await db.insert(realms).values({ id, regionId, connectedRealmId: id, name, slug: regionId })
+      .onConflictDoUpdate({ target: [realms.id, realms.regionId], set: { name } });
+    return;
+  }
 
   console.log(`[RealmSync] Fetching connected realms index for ${regionId}...`);
   const index = await blizzardClient.get<ConnectedRealmIndex>(regionId, "/data/wow/connected-realm/index", "dynamic");
