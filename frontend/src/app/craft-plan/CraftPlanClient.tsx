@@ -93,7 +93,7 @@ export default function CraftPlanClient() {
         <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <section aria-labelledby="plan-recipes" className="panel">
             <div className="panel-head">
-              <h2 ref={recipesHeading} id="plan-recipes" tabIndex={-1} className="mr-auto scroll-mt-20">Recipes</h2>
+              <h2 ref={recipesHeading} id="plan-recipes" tabIndex={-1} className="mr-auto scroll-mt-28">Recipes</h2>
               <Link href="/professions" className="button">Add recipes</Link>
             </div>
             <div className="scroll-area" role="region" aria-label="Planned recipes" tabIndex={0}>
@@ -122,7 +122,7 @@ export default function CraftPlanClient() {
 
           <section aria-labelledby="plan-shopping" className="panel">
             <div className="panel-head">
-              <h2 id="plan-shopping" tabIndex={-1} className="mr-auto scroll-mt-20"><Hint title="Shopping list" tip="Every material the plan needs, before what you already own. Large amounts can cost more than the lowest listing.">Shopping list</Hint></h2>
+              <h2 id="plan-shopping" tabIndex={-1} className="mr-auto scroll-mt-28"><Hint title="Shopping list" tip="Every material the plan needs, before what you already own. Large amounts can cost more than the lowest listing.">Shopping list</Hint></h2>
               <button type="button" className="button" onClick={copyList} disabled={!prices.recipes || valuation.incompleteChoices > 0 || valuation.materials.length === 0}>Copy list</button>
             </div>
             {copy?.text === shoppingText && <div className="px-3 pt-2">

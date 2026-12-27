@@ -10,7 +10,7 @@ import { getSales, type RegionSales } from "./sales";
 // Whole-market statistics derived from history the app already stores. Sealed
 // days are read once per process, and only today and yesterday are read again
 // after each refresh. Days whose hourly prices are gone left a summary behind.
-const WINDOW_DAYS = 120;
+export const WINDOW_DAYS = 120;
 export const SPARK_DAYS = 30;
 const DAY_MS = 86_400_000;
 const MIN_AUCTIONS = 12;
@@ -159,6 +159,16 @@ class DayBuilder {
 
 type Source = "commodity_snapshots" | "realm_daily";
 
+const hourOfSeries = (times: ArrayLike<string>) => (index: number) => Number(times[index]!.slice(11, 13));
+
+/** Commodities whose hourly pattern is worth looking at. */
+async function followedItems(): Promise<Set<number>> {
+  const rows = await (game.newestExpansionOnly
+    ? db.select({ id: itemExpansions.itemId }).from(itemExpansions).where(eq(itemExpansions.expansion, MAX_ITEM_EXPANSION))
+    : db.select({ id: items.id }).from(items).where(eq(items.marketType, "commodity")));
+  return new Set(rows.map((row) => row.id));
+}
+
 async function readSealedDay(source: Source, file: HistoryFile, regionId: string, hourlyFor: Set<number>): Promise<DaySummary> {
   const builder = new DayBuilder(file.day, hourlyFor);
   const realms = new Map<number, { lows: number[]; quantity: number }>();
@@ -166,7 +176,7 @@ async function readSealedDay(source: Source, file: HistoryFile, regionId: string
     for (const series of batch) {
       if (series.region !== regionId) continue;
       if (source === "commodity_snapshots") {
-        builder.commodity(series.itemId, (i) => Number(series.times[i]!.slice(11, 13)), series.price, series.quantity);
+        builder.commodity(series.itemId, hourOfSeries(series.times), series.price, series.quantity);
       } else {
         const item = realms.get(series.itemId) ?? { lows: [], quantity: 0 };
         item.lows.push(series.price[0]!);
@@ -182,16 +192,17 @@ async function readSealedDay(source: Source, file: HistoryFile, regionId: string
 /** Writes the final daily figures of every commodity from a sealed day of hourly prices. */
 export async function summarizeCommodityDay(file: HistoryFile): Promise<void> {
   const builders = new Map<string, DayBuilder>();
+  const followed = await followedItems();
   for await (const batch of scanHistoryFile(env.HISTORY_ARCHIVE_DIR, file)) {
     for (const series of batch) {
       let builder = builders.get(series.region);
-      if (!builder) builders.set(series.region, builder = new DayBuilder(file.day, new Set()));
-      builder.commodity(series.itemId, () => 0, series.price, series.quantity);
+      if (!builder) builders.set(series.region, builder = new DayBuilder(file.day, followed));
+      builder.commodity(series.itemId, hourOfSeries(series.times), series.price, series.quantity);
     }
   }
   for (const [regionId, builder] of builders) {
-    const { itemIds, price, quantity, moved } = builder.build();
-    const values = { samples: 24, itemIds: [...itemIds], prices: [...price], quantities: [...quantity], moved: [...moved] };
+    const { itemIds, price, quantity, moved, hourlyIds, hourlyQuantity } = builder.build();
+    const values = { samples: 24, itemIds: [...itemIds], prices: [...price], quantities: [...quantity], moved: [...moved], hourlyIds: [...hourlyIds], hourlyQuantities: [...hourlyQuantity] };
     await db.insert(marketDays).values({ regionId, day: file.day, market: "commodity", ...values })
       .onConflictDoUpdate({ target: [marketDays.regionId, marketDays.market, marketDays.day], set: values });
   }
@@ -207,7 +218,7 @@ async function readSummarizedDays(regionId: string, from: string, known: Readonl
   return rows.map((row) => ({
     day: row.day, itemIds: Int32Array.from(row.itemIds), price: Float64Array.from(row.prices),
     quantity: Float64Array.from(row.quantities), moved: Float64Array.from(row.moved!),
-    hourlyIds: new Int32Array(), hourlyPrice: new Float32Array(), hourlyQuantity: new Float32Array(),
+    hourlyIds: Int32Array.from(row.hourlyIds ?? []), hourlyPrice: new Float32Array(), hourlyQuantity: Float32Array.from(row.hourlyQuantities ?? []),
   }));
 }
 
@@ -374,10 +385,7 @@ async function build(regionId: string, key: string, observedAt: Date): Promise<M
   const today = Date.parse(`${dayText(observedAt.getTime())}T00:00:00Z`);
   const days = Array.from({ length: WINDOW_DAYS }, (_, index) => dayText(today - (WINDOW_DAYS - 1 - index) * DAY_MS));
   const mutableFrom = days[WINDOW_DAYS - 2]!;
-  const followed = game.newestExpansionOnly
-    ? db.select({ id: itemExpansions.itemId }).from(itemExpansions).where(eq(itemExpansions.expansion, MAX_ITEM_EXPANSION))
-    : db.select({ id: items.id }).from(items).where(eq(items.marketType, "commodity"));
-  const expansionItems = new Set((await followed).map((row) => row.id));
+  const expansionItems = await followedItems();
 
   for (const cache of [state.commodityDays, state.realmDays]) {
     for (const day of cache.keys()) if (day < days[0]!) cache.delete(day);

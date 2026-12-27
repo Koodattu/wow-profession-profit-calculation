@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import type { HistoryFile } from "./history-file";
-import { summarizeCommodityDay } from "./market-analytics";
+import { summarizeCommodityDay, WINDOW_DAYS } from "./market-analytics";
 
 const current = {
   commodity: (regionId: string) => sql`
@@ -40,13 +40,16 @@ export async function recordMarketDay(regionId: string, now = new Date()): Promi
 }
 
 /** Finishes days that are over: commodities from their sealed hourly prices, other items with the sales counted for them. */
-export async function completeMarketDays(): Promise<number> {
+export async function completeMarketDays(now = new Date()): Promise<number> {
+  const analyzedFrom = new Date(now.getTime() - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
   const files = await db.execute<HistoryFile & Record<string, unknown>>(sql`
     SELECT source, day::text, digest, rows FROM history_files file WHERE source = 'commodity_snapshots'
-      AND NOT EXISTS (SELECT FROM market_days WHERE market = 'commodity' AND day = file.day AND moved IS NOT NULL)
+      AND NOT EXISTS (SELECT FROM market_days WHERE market = 'commodity' AND day = file.day AND moved IS NOT NULL
+        AND (hourly_ids IS NOT NULL OR day < ${analyzedFrom}::date))
     ORDER BY day
   `);
   for (const file of files) await summarizeCommodityDay(file);
+  await db.execute(sql`UPDATE market_days SET hourly_ids = NULL, hourly_quantities = NULL WHERE day < ${analyzedFrom}::date AND hourly_ids IS NOT NULL`);
   // Counting began partway through the first day of outcomes.
   const realm = await db.execute(sql`
     UPDATE market_days AS record SET moved = (

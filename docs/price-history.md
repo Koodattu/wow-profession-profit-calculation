@@ -52,8 +52,8 @@ files while any reader or backup may depend on them.
 sealed hourly prices older than that many days. **This cannot be undone** except
 from a backup. Nothing the site shows changes: charts beyond 30 days already use
 daily prices, and what market analysis reads from an hourly day (median price,
-average supply, units moved) is first saved to `market_days`. A day without that
-record is not thinned. `commodity_daily`, `realm_daily` and `market_days` are
+average supply, units moved, and the hourly supply behind the Busy hours map) is
+first saved to `market_days`. A day without that record is not thinned. `commodity_daily`, `realm_daily` and `market_days` are
 kept for good.
 
 A thinned day leaves the `history_files` catalog at once and its file goes on the
@@ -79,6 +79,10 @@ year).
 - Totals leave out prices above 2 million gold, days on which one of the markets
   asked for is missing, and everything before the last day-to-day doubling of
   recorded items. In retail that means commodity totals start on 14 September 2026.
+
+Commodity rows also hold the units listed in each hour for the items market
+analysis follows (`hourly_ids`, `hourly_quantities`). Maintenance clears them once
+a day leaves the 120-day window, so they stay at about 8 MB in retail.
 
 ### Operation and recovery
 

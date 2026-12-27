@@ -20,7 +20,7 @@ export default function PrimaryNav() {
   const pathname = usePathname();
   const { rows } = useWatchlistPrices();
   const reached = rows.filter((row) => row.reached).length;
-  return <nav aria-label="Primary navigation" className="tabs order-3 w-full lg:order-none lg:w-auto lg:flex-none lg:self-end lg:overflow-visible">
+  return <nav aria-label="Primary navigation" className="tabs order-3 w-full min-[1600px]:order-none min-[1600px]:w-auto min-[1600px]:flex-none min-[1600px]:self-end min-[1600px]:overflow-visible">
     {sections.map(({ href, label, icon, paths }) => {
       const active = paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
       return <Link key={href} href={href} aria-current={active ? pathname === href ? "page" : "location" : undefined}

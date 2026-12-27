@@ -38,7 +38,7 @@ export default function RootLayout({
       <body className="flex flex-col font-sans">
         <a href="#main-content" className="sr-only rounded bg-accent px-4 py-3 font-medium text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50">Skip to content</a>
         <header className="top-0 z-40 border-b border-border bg-raised lg:sticky">
-          <div className="mx-auto flex min-h-13 max-w-480 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pt-2 lg:flex-nowrap lg:gap-x-4 lg:px-4 lg:pt-0">
+          <div className="mx-auto flex min-h-13 max-w-480 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pt-2 lg:gap-x-4 lg:px-4 min-[1600px]:flex-nowrap min-[1600px]:pt-0">
             <Link href="/" className="flex shrink-0 items-center gap-2 text-foreground" aria-label="Copper, front page">
               <Coin />
               <span className="font-title hidden text-xl leading-none sm:block">Copper</span>
@@ -55,7 +55,7 @@ export default function RootLayout({
             </div>
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-480 flex-1 scroll-mt-16 px-3 py-3 outline-none lg:px-4"><MarketScope>{children}</MarketScope></main>
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-480 flex-1 scroll-mt-28 px-3 py-3 outline-none lg:px-4"><MarketScope>{children}</MarketScope></main>
         <WowheadTooltips />
       </body>
     </html>

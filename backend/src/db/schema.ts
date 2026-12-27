@@ -358,6 +358,9 @@ export const marketDays = pgTable("market_days", {
   quantities: real("quantities").array().notNull(),
   /** Units sold. Missing until the day is over, NaN when too few hours were observed. */
   moved: real("moved").array(),
+  /** Units listed in each UTC hour, 24 per item, of the items whose busy hours are shown. Kept while market analysis looks back that far. */
+  hourlyIds: integer("hourly_ids").array(),
+  hourlyQuantities: real("hourly_quantities").array(),
 }, (t) => [primaryKey({ columns: [t.regionId, t.market, t.day] })]);
 
 // ─── Time-Series Price Tables ────────────────────────────────────────

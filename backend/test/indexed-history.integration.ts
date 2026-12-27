@@ -243,6 +243,8 @@ test("large pooled reads combine sealed and live hours, including partially cach
 
 test("old hourly prices leave a day summary behind and their files go one run later", async () => {
   await sql`INSERT INTO items (id,name) VALUES (${item},'Fixture') ON CONFLICT DO NOTHING`;
+  // Hourly supply is only kept for items of the newest expansion.
+  await sql`INSERT INTO item_expansions (item_id,expansion) VALUES (${item},12) ON CONFLICT DO NOTHING`;
   await sql`INSERT INTO commodity_snapshots (item_id,region_id,snapshot_time,min_price,avg_price,total_quantity,total_value)
     SELECT ${item},'eu',${oldDay}::date AT TIME ZONE 'UTC' + h * interval '1 hour', 100 + h, 100 + h, 1000 - 10 * h, (100 + h) * (1000 - 10 * h)
     FROM generate_series(0,23) h`;
@@ -263,8 +265,10 @@ test("old hourly prices leave a day summary behind and their files go one run la
   expect(await thinHourlyHistory(35)).toMatchObject({ days: 2, deleted: 0 });
   expect(await files()).toEqual([...sources].sort());
   // 10 fewer units every hour are 240 a day. The middle of 100 to 123 is 111.5.
-  const [summary] = await sql`SELECT item_ids, prices, quantities, moved FROM market_days WHERE region_id='eu' AND market='commodity' AND day=${oldDay}::date`;
-  expect(summary).toMatchObject({ item_ids: [item], prices: [111.5], quantities: [885], moved: [240] });
+  const [summary] = await sql`SELECT item_ids, prices, quantities, moved, hourly_ids, hourly_quantities FROM market_days WHERE region_id='eu' AND market='commodity' AND day=${oldDay}::date`;
+  expect(summary).toMatchObject({ item_ids: [item], prices: [111.5], quantities: [885], moved: [240],
+    // The busy hours of the week still need every hour.
+    hourly_ids: [item], hourly_quantities: Array.from({ length: 24 }, (_, hour) => 1000 - 10 * hour) });
   expect(await thinHourlyHistory(35)).toMatchObject({ days: 0, deleted: 2 });
   expect(await files()).toEqual(["commodity_daily", "realm_daily"]);
   expect(await daily()).toEqual(before);
