@@ -26,7 +26,7 @@ Migration `0012_gear_listings` adds a nullable JSONB column to `realm_latest` an
 
 This stores individual listings only in the current snapshot, not in every historical observation. Existing quantity-weighted history and raw archives keep their previous policy. The price chart combines versions and is explicitly separate from the current version filters.
 
-- `GET /api/items/:id/variants` reads the existing item index without fetching listing JSON, decodes each distinct identity once, and returns realm availability. Cache lifetime: 30 seconds.
+- `GET /api/items/:id/variants` reads the existing item index without fetching listing JSON, decodes each distinct identity once, and returns realm availability. Cache lifetime: 30 seconds. All caged battle pets share item 82800 (over 20 MB of JSON), so pass `pet=<name>` to get one pet. `GET /api/items/pets` lists the names on sale. Cache lifetime: 5 minutes.
 - `GET /api/items/:id/listings?connectedRealmId=...&variant=...&page=1` reads one composite-key row and returns 50 listings per page, ordered by exact stack price/quantity comparison. Cache lifetime: 15 seconds.
 
 The frontend filters one loaded version catalog locally, applies the same filters to realm comparisons, and loads individual listings only for the selected version and realm. Responses from superseded selections cannot replace current listings.

@@ -3,7 +3,7 @@ import { db, sql } from "../src/db";
 import { items, regions } from "../src/db/schema";
 import itemRoutes from "../src/routes/items";
 import { createAuctionRefreshModule, type RealmAuctionInput } from "../src/services/auction-refresh";
-import { getGearListings, getGearVariants } from "../src/services/gear-market";
+import { getGearListings, getGearVariants, getListedPetNames } from "../src/services/gear-market";
 
 const itemId = 2_147_480_001;
 const realmId = 2_147_480_001;
@@ -57,6 +57,33 @@ test("current listings preserve exact quantities, isolate realms and versions, p
   await refresh.refreshRealm("eu", realmId, new Set());
   expect((await getGearVariants(itemId)).variants).toHaveLength(0);
   expect((await getGearListings(itemId, realmId, key, 1)).listings).toHaveLength(0);
+});
+
+test("caged pets load one pet at a time", async () => {
+  const cageId = 82_800;
+  const petRealmId = realmId + 2;
+  await db.insert(regions).values({ id: "eu", name: "Europe", apiHost: "eu.api.blizzard.com", oauthHost: "oauth.battle.net" }).onConflictDoNothing();
+  await db.insert(items).values({ id: cageId, name: "Pet Cage", metadataStatus: "complete" }).onConflictDoNothing();
+  // Species 39 is the Mechanical Squirrel and 40 the Bombay Cat.
+  const cage = (id: number, species: number, level: number): RealmAuctionInput => ({ id, buyout: 100 + id, quantity: 1,
+    item: { id: cageId, pet_species_id: species, pet_level: level, pet_quality_id: 3, pet_breed_id: 3 } });
+  const refresh = createAuctionRefreshModule({ realmHistoryIntervalHours: 1, now: () => new Date("2026-09-10T10:00:00Z"), source: {
+    fetchCommodityAuctions: async () => [], fetchRealmAuctions: async () => [cage(1, 39, 1), cage(2, 39, 25), cage(3, 40, 1)],
+  } });
+  try {
+    await refresh.refreshRealm("eu", petRealmId, new Set());
+    expect(await getListedPetNames()).toEqual(["Bombay Cat", "Mechanical Squirrel"]);
+    const response = await itemRoutes.request(`/${cageId}/variants?pet=mechanical%20squirrel`);
+    const { variants } = await response.json() as Awaited<ReturnType<typeof getGearVariants>>;
+    expect(variants.map((variant) => [variant.pet?.name, variant.pet?.level]).sort()).toEqual([["Mechanical Squirrel", 1], ["Mechanical Squirrel", 25]]);
+    expect((await getGearVariants(cageId, "No such pet")).variants).toEqual([]);
+    expect((await getGearVariants(cageId)).variants).toHaveLength(3);
+    expect(await (await itemRoutes.request("/pets")).json()).toEqual({ pets: ["Bombay Cat", "Mechanical Squirrel"] });
+  } finally {
+    await sql`DELETE FROM realm_latest WHERE connected_realm_id = ${petRealmId}`;
+    await sql`DELETE FROM market_observations WHERE region_id = 'eu' AND connected_realm_id = ${petRealmId}`;
+    await sql`DELETE FROM auction_sync_runs WHERE connected_realm_id = ${petRealmId}`;
+  }
 });
 
 test("listing endpoints reject invalid identities and pagination", async () => {

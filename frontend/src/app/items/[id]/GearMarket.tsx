@@ -7,9 +7,10 @@ import Money from "@/components/Money";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { useSelectedRealm, type RealmOption } from "@/lib/selected-realm";
 import { formatPrice } from "@/lib/money";
+import { useApi } from "@/lib/use-api";
 import styles from "./ItemMarket.module.css";
 
-const emptyFilters = { level: "", track: "", stat: "", secondStat: "", tag: "", socket: "", pet: "" };
+const emptyFilters = { level: "", track: "", stat: "", secondStat: "", tag: "", socket: "" };
 const primaryStats = new Set([3, 4, 5, 7, 71, 72, 73, 74]);
 const pageSize = 12;
 
@@ -28,14 +29,12 @@ function statNames(variant: GearVariant): string {
   return variant.stats.filter((stat) => !primaryStats.has(stat.id)).map((stat) => stat.name).join(" / ");
 }
 
-export default function GearMarket({ item, initialScope = "realm", initialPet = "" }: { item: Item; initialScope?: "realm" | "eu"; initialPet?: string }) {
+export default function GearMarket({ item, initialScope = "realm", pet }: { item: Item; initialScope?: "realm" | "eu"; pet?: string }) {
   const realmState = useSelectedRealm();
   const realmId = realmState.status === "ready" ? realmState.selectedId : null;
   const localRealm = realmState.options.find((realm) => realm.id === realmId);
-  const [data, setData] = useState<GearVariantsResponse | null>(null);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [filters, setFilters] = useState({ ...emptyFilters, pet: initialPet });
+  const { data, loading, failed, retry } = useApi(`${item.id}:${pet ?? ""}`, () => fetchGearVariants(item.id, pet));
+  const [filters, setFilters] = useState(emptyFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [scope, setScope] = useState(initialScope);
   const allRealms = scope === "eu" || realmId === null;
@@ -43,18 +42,9 @@ export default function GearMarket({ item, initialScope = "realm", initialPet = 
   const [pagination, setPagination] = useState({ key: "", page: 0 });
   const [selection, setSelection] = useState<{ variant: GearVariant; realmId: number } | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetchGearVariants(item.id).then((result) => { if (active) setData(result); }).catch(() => { if (active) setError(true); });
-    return () => { active = false; };
-  }, [item.id, retry]);
-
   const variants = data?.variants ?? [];
   const plain = (variant: GearVariant) => !isGear(item) && !variant.stats.length && !variant.upgrade && !variant.tags.length;
-  const hasPets = variants.some((variant) => variant.pet);
-  const petQuery = filters.pet.trim().toLowerCase();
-  const filtered = variants.filter((variant) => (!petQuery || variant.pet?.name.toLowerCase().includes(petQuery))
-    && (!filters.level || String(variant.itemLevel) === filters.level)
+  const filtered = variants.filter((variant) => (!filters.level || String(variant.itemLevel) === filters.level)
     && (!filters.track || (filters.track === "none" ? !variant.upgrade : String(variant.upgrade?.group) === filters.track))
     && (!filters.stat || variant.stats.some((value) => String(value.id) === filters.stat))
     && (!filters.secondStat || variant.stats.some((value) => String(value.id) === filters.secondStat))
@@ -72,17 +62,20 @@ export default function GearMarket({ item, initialScope = "realm", initialPet = 
   const tracks = [...new Map(variants.flatMap((variant) => variant.upgrade ? [[variant.upgrade.group, variant.upgrade] as const] : [])).values()];
   const stats = [...new Map(variants.flatMap((variant) => variant.stats.filter((stat) => !primaryStats.has(stat.id)).map((stat) => [stat.id, stat] as const))).values()].sort((a, b) => a.name.localeCompare(b.name));
   const tags = [...new Set(variants.flatMap((variant) => variant.tags))].sort();
+  const hasLevels = levels.length + Number(variants.some((variant) => variant.itemLevel === null)) > 1;
+  const hasMoreFilters = tags.length > 1 || variants.some((variant) => variant.sockets > 0);
+  const hasFilters = variants.length > 1 && (tracks.length > 0 || hasLevels || stats.length > 1 || hasMoreFilters);
   const matchingRealms = new Set(filtered.flatMap((variant) => variant.realms.map((realm) => realm.connectedRealmId))).size;
   const lowestPrice = offers.length ? Math.min(...offers.map((offer) => offer.cheapest.minBuyout)) : null;
   const listingCount = offers.reduce((sum, offer) => sum + offer.listings, 0);
   const filterCount = Object.values(filters).filter(Boolean).length;
-  const pageKey = JSON.stringify([filters, allRealms, realmId, sort]);
+  const pageKey = JSON.stringify([pet, filters, allRealms, realmId, sort]);
   const pageCount = Math.ceil(offers.length / pageSize);
   const page = pagination.key === pageKey ? Math.min(pagination.page, Math.max(0, pageCount - 1)) : 0;
   const changeFilter = (key: keyof typeof filters, value: string) => setFilters({ ...filters, [key]: value });
 
-  if (error) return <div className={styles.empty} role="alert"><h2>Couldn’t load listings</h2><p>Please try again.</p><button className={styles.action} onClick={() => { setError(false); setRetry(retry + 1); }}>Try again</button></div>;
-  if (!data) return <div className={styles.empty} role="status">Loading current offers…</div>;
+  if (failed) return <div className={styles.empty} role="alert"><h2>Couldn’t load listings</h2><p>Please try again.</p><button className={styles.action} onClick={retry}>Try again</button></div>;
+  if (!data || loading) return <div className={styles.empty} role="status">Loading current offers…</div>;
   if (!variants.length) return <div className={styles.empty}><h2>No buyout listings right now</h2><p>This item isn’t listed in the latest EU auction snapshots. Check back after the next hourly refresh.</p></div>;
 
   return <section className={styles.market} aria-label="Item versions and listings">
@@ -96,18 +89,17 @@ export default function GearMarket({ item, initialScope = "realm", initialPet = 
         <div><dt>Listings</dt><dd>{listingCount.toLocaleString("en-GB")}</dd></div>
         <div><dt>Realms selling</dt><dd>{matchingRealms} of {realmState.options.length || "–"}</dd></div>
       </dl>
-      {variants.length > 1 && <button className={styles.mobileFilterToggle} aria-expanded={filtersOpen} aria-controls={`item-filters-${item.id}`} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filterCount > 0 && ` (${filterCount})`} {filtersOpen ? "−" : "+"}</button>}
+      {hasFilters && <button className={styles.mobileFilterToggle} aria-expanded={filtersOpen} aria-controls={`item-filters-${item.id}`} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filterCount > 0 && ` (${filterCount})`} {filtersOpen ? "−" : "+"}</button>}
     </div>
     <div className={styles.offerSurface}>
-      {variants.length > 1 && <div id={`item-filters-${item.id}`} className={styles.filters} data-open={filtersOpen}>
-        {hasPets && <label className={styles.filter}><span>Pet</span><input type="search" className="control" value={filters.pet} onChange={(event) => changeFilter("pet", event.target.value)} /></label>}
+      {hasFilters && <div id={`item-filters-${item.id}`} className={styles.filters} data-open={filtersOpen}>
         {tracks.length > 0 && <Filter label="Upgrade track" value={filters.track} onChange={(value) => changeFilter("track", value)}><option value="">Any track</option>{tracks.map((track) => <option key={track.group} value={track.group}>{track.name ?? "Upgrade"} · {track.max} ranks</option>)}{variants.some((v) => !v.upgrade) && <option value="none">No upgrade track</option>}</Filter>}
-        {(levels.length + Number(variants.some((v) => v.itemLevel === null))) > 1 && <Filter label="Item level" value={filters.level} onChange={(value) => changeFilter("level", value)}><option value="">Any item level</option>{levels.map((level) => <option key={level} value={level}>{level}</option>)}{variants.some((v) => v.itemLevel === null) && <option value="null">Unknown item level</option>}</Filter>}
+        {hasLevels && <Filter label="Item level" value={filters.level} onChange={(value) => changeFilter("level", value)}><option value="">Any item level</option>{levels.map((level) => <option key={level} value={level}>{level}</option>)}{variants.some((v) => v.itemLevel === null) && <option value="null">Unknown item level</option>}</Filter>}
         {stats.length > 1 && <>
           <Filter label="Stat" value={filters.stat} onChange={(value) => setFilters({ ...filters, stat: value, secondStat: value === filters.secondStat ? "" : filters.secondStat })}><option value="">Any stat</option>{stats.map((stat) => <option key={stat.id} value={stat.id}>{stat.name}</option>)}</Filter>
           <Filter label="Additional stat" value={filters.secondStat} onChange={(value) => changeFilter("secondStat", value)}><option value="">Any second stat</option>{stats.filter((stat) => String(stat.id) !== filters.stat).map((stat) => <option key={stat.id} value={stat.id}>{stat.name}</option>)}</Filter>
         </>}
-        {(tags.length > 1 || variants.some((v) => v.sockets > 0)) && <details className={styles.moreFilters}><summary>More filters{(filters.tag || filters.socket) && " •"}</summary><div>
+        {hasMoreFilters && <details className={styles.moreFilters}><summary>More filters{(filters.tag || filters.socket) && " •"}</summary><div>
           {tags.length > 1 && <Filter label="Source" value={filters.tag} onChange={(value) => changeFilter("tag", value)}><option value="">Any source</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</Filter>}
           {variants.some((v) => v.sockets > 0) && <Filter label="Sockets" value={filters.socket} onChange={(value) => changeFilter("socket", value)}><option value="">Any sockets</option><option value="yes">With sockets</option><option value="no">Without sockets</option></Filter>}
         </div></details>}
@@ -115,9 +107,9 @@ export default function GearMarket({ item, initialScope = "realm", initialPet = 
       </div>}
       <div className={styles.resultsToolbar}>
         <h2 aria-live="polite">{offers.length.toLocaleString()} {offers.length === 1 ? "version" : "versions"}{" "}<span>{allRealms ? " across EU realms" : ` on ${localRealm?.label}`}</span></h2>
-        <label className={styles.sort}>Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option><option value="level">{hasPets ? "Highest level" : "Highest item level"}</option><option value="listings">Most listings</option></select></label>
+        <label className={styles.sort}>Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option><option value="level">{pet ? "Highest level" : "Highest item level"}</option><option value="listings">Most listings</option></select></label>
       </div>
-      {offers.length === 0 ? <div className={styles.empty}><h3>No matching offers{!allRealms && ` on ${localRealm?.label}`}</h3><p>{matchingRealms > 0 ? `Matching versions are available on ${matchingRealms} other realm groups.` : hasPets ? "Try another pet name." : "Try a different item level, upgrade track, or stat combination."}</p><div className={styles.emptyActions}>{!allRealms && <button className={styles.action} onClick={() => setScope("eu")}>Search all EU realms</button>}{filterCount > 0 && <button className={styles.textButton} onClick={() => setFilters(emptyFilters)}>Reset filters</button>}</div></div>
+      {offers.length === 0 ? <div className={styles.empty}><h3>No matching offers{!allRealms && ` on ${localRealm?.label}`}</h3><p>{matchingRealms > 0 ? `Matching versions are available on ${matchingRealms} other realm groups.` : "Try a different item level, upgrade track, or stat combination."}</p><div className={styles.emptyActions}>{!allRealms && <button className={styles.action} onClick={() => setScope("eu")}>Search all EU realms</button>}{filterCount > 0 && <button className={styles.textButton} onClick={() => setFilters(emptyFilters)}>Reset filters</button>}</div></div>
         : <>
           <div className={`${styles.offerGrid} ${styles.columnHead}`} aria-hidden="true"><span>Item version</span><span>Stats</span><span>Lowest buyout</span><span>Listings</span><span /></div>
           <div className={styles.offerList}>{offers.slice(page * pageSize, (page + 1) * pageSize).map(({ variant, cheapest, listings }) => {

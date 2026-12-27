@@ -150,17 +150,6 @@ test("retries a failed listing request and retains stack quantity and exact tool
   expect(within(auction.closest("tr")!).getByText("34c each")).toBeTruthy();
 });
 
-test("pets are listed by name and found by the name a flip links to", async () => {
-  const pet = (key: string, name: string): GearVariant => ({ ...variant(key, 0), itemLevel: null, stats: [], detailsIncomplete: true, pet: { name, icon: "pet", level: 25, quality: 3 } });
-  state.variants.mockResolvedValue({ dataVersion: {}, variants: [pet("a", "Golden Eye"), pet("b", "Overloaded Manaling")] });
-  render(<GearMarket item={{ ...item, id: 82800, name: "Pet Cage", itemClass: "Miscellaneous", itemSubclass: "BattlePet", inventoryType: "NON_EQUIP" }} initialScope="eu" initialPet="Golden Eye" />);
-  expect(await screen.findByRole("button", { name: /View listings for Golden Eye, level 25/ })).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Overloaded Manaling/ })).toBeNull();
-  fireEvent.change(screen.getByRole("searchbox", { name: "Pet" }), { target: { value: "manal" } });
-  expect(screen.getByRole("button", { name: /View listings for Overloaded Manaling, level 25/ })).toBeVisible();
-  expect(screen.getByRole("button", { name: "All EU realms", pressed: true })).toBeVisible();
-});
-
 test("an item without levels or upgrades is listed by name instead of missing gear details", async () => {
   state.variants.mockResolvedValue({ dataVersion: {}, variants: [{ ...variant("only", 0), itemLevel: null, stats: [], detailsIncomplete: true }] });
   render(<GearMarket item={{ ...item, name: "Rare pattern", itemClass: "Recipe", itemSubclass: "Tailoring", inventoryType: "NON_EQUIP" }} />);

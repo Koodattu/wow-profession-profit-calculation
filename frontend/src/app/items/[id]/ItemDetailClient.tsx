@@ -12,12 +12,14 @@ import { updateHistoryQuery, useLinkedHistoryRealm } from "@/lib/history-view";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { useApi } from "@/lib/use-api";
 import GearMarket from "./GearMarket";
+import PetMarket from "./PetMarket";
 import ItemFacts from "./ItemFacts";
 import ItemHistory from "./ItemHistory";
 import ItemUses from "./ItemUses";
 import styles from "./ItemMarket.module.css";
 
 type View = "offers" | "history";
+const PET_CAGE_ITEM_ID = 82_800;
 const HIDDEN_SLOTS = new Set(["Non-equippable", "NON_EQUIP"]);
 const BACK_LABELS: ReadonlyArray<readonly [path: string, label: string]> = [["/craft-plan", "craft plan"], ["/recipes/", "recipe"], ["/flipping", "flips"], ["/watchlist", "watchlist"]];
 
@@ -25,6 +27,7 @@ export default function ItemDetailClient({ item, backHref = "/items" }: { item: 
   const hasRealmListings = item.marketType === "realm";
   const query = useSearchParams();
   const view: View = query?.get("view") === "history" ? "history" : "offers";
+  const scope = query?.get("scope") === "eu" ? "eu" : "realm";
   const linked = useLinkedHistoryRealm(hasRealmListings);
   const { data: insights } = useApi(String(item.id), () => fetchItemInsights(item.id));
   const backLabel = BACK_LABELS.find(([path]) => backHref.startsWith(path))?.[1] ?? "market";
@@ -60,7 +63,8 @@ export default function ItemDetailClient({ item, backHref = "/items" }: { item: 
             {linked.realm.status === "ready" && <button type="button" onClick={() => updateHistoryQuery({ realm: null })} className="button">Use selected realm</button>}
           </div>
           : <>
-            {hasRealmListings && <div hidden={view !== "offers"}><GearMarket key={item.id} item={item} initialScope={query?.get("scope") === "eu" ? "eu" : "realm"} initialPet={query?.get("pet") ?? ""} /></div>}
+            {hasRealmListings && <div hidden={view !== "offers"}>{item.id === PET_CAGE_ITEM_ID ? <PetMarket item={item} initialScope={scope} initialPet={query?.get("pet") ?? ""} />
+              : <GearMarket key={item.id} item={item} initialScope={scope} />}</div>}
             {(!hasRealmListings || view === "history") && <ItemHistory key={item.id} item={item} />}
           </>}
       </div>

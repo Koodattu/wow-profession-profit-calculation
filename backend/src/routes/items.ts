@@ -7,7 +7,7 @@ import { browseItems, getItemFilterOptions, parseItemFilters } from "../services
 import { getItemMarketHistory, isHistoryRange, type MarketHistoryType } from "../services/market-history";
 import { getItemInsights } from "../services/item-insights";
 import { withIcon } from "../services/item-summaries";
-import { getGearListings, getGearVariants } from "../services/gear-market";
+import { getGearListings, getGearVariants, getListedPetNames } from "../services/gear-market";
 import { isDatabaseId } from "./validation";
 
 const itemRoutes = new Hono();
@@ -23,11 +23,22 @@ itemRoutes.get("/filters", async (c) => {
   }
 });
 
+itemRoutes.get("/pets", async (c) => {
+  try {
+    const pets = await getListedPetNames();
+    c.header("Cache-Control", "public, max-age=300");
+    return c.json({ pets });
+  } catch (error) {
+    console.error("[Items] Error loading pets:", error);
+    return c.json({ error: "Could not load pets" }, 500);
+  }
+});
+
 itemRoutes.get("/:itemId/variants", async (c) => {
   const itemId = Number(c.req.param("itemId"));
   if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
   try {
-    const result = await getGearVariants(itemId);
+    const result = await getGearVariants(itemId, c.req.query("pet"));
     c.header("Cache-Control", "public, max-age=30");
     return c.json(result);
   } catch (error) {

@@ -372,8 +372,12 @@ export interface GearListingsResponse {
   detailsAvailable: boolean;
 }
 
-export function fetchGearVariants(itemId: number): Promise<GearVariantsResponse> {
-  return apiFetch(`/api/items/${itemId}/variants`);
+export function fetchGearVariants(itemId: number, pet?: string): Promise<GearVariantsResponse> {
+  return apiFetch(`/api/items/${itemId}/variants${pet === undefined ? "" : `?${new URLSearchParams({ pet })}`}`);
+}
+
+export function fetchListedPets(): Promise<{ pets: string[] }> {
+  return apiFetch("/api/items/pets");
 }
 
 export function fetchGearListings(itemId: number, realmId: number, variant: string, page: number): Promise<GearListingsResponse> {

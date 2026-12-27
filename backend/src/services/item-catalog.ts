@@ -40,3 +40,9 @@ export function petVersion(variant: { petSpeciesId: number | null; petLevel: num
   const pet = variant.petSpeciesId === null ? null : catalogPet(variant.petSpeciesId);
   return pet && { ...pet, level: variant.petLevel, quality: variant.petQualityId };
 }
+
+/** Several species can share one name. */
+export function petSpeciesIds(name: string): number[] {
+  const wanted = name.trim().toLowerCase();
+  return Object.entries(file.pets).filter(([, pet]) => pet[1].toLowerCase() === wanted).map(([id]) => Number(id));
+}
