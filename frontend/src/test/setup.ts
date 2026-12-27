@@ -7,3 +7,6 @@ HTMLDialogElement.prototype.close = function () {
   this.removeAttribute("open");
   this.dispatchEvent(new Event("close"));
 };
+
+// JSDOM has no layout, so nothing ever changes size.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };

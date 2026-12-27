@@ -45,6 +45,9 @@
   --font-title: var(--font-marcellus);
 }
 
+/* Wowhead hangs its logo outside the tooltip, which would make the page scroll sideways near the right edge. */
+html { overflow-x: hidden; }
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -101,11 +104,11 @@ p {
     object-fit: cover;
   }
 
-  /* The start gives way first. In very narrow columns the end loses its first letters, never its last. */
-  .item-name { display: flex; min-width: 0; white-space: nowrap; }
-  .item-name > span { overflow: hidden; }
-  .item-name > :first-child { flex: 0 9999 auto; min-width: 2.6em; margin-right: 0.27em; text-overflow: ellipsis; }
-  .item-name > :last-child { display: flex; min-width: 0; justify-content: flex-end; }
+  /* Holds the full name for its width, with the shortened one drawn over it. */
+  .item-name { position: relative; display: block; min-width: 0; white-space: nowrap; }
+  .item-name > :first-child { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .item-name > [data-shortened] { color: transparent; text-overflow: clip; }
+  .item-name > [aria-hidden] { position: absolute; inset: 0; overflow: hidden; user-select: none; }
 
   /* The mark is small inside its transparent square, so the square may overlap its neighbours. */
   .rank { display: inline-block; flex: none; max-width: none; margin: -4px; vertical-align: middle; }

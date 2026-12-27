@@ -1,25 +1,26 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
-import ItemName, { nameEnd } from "./ItemName";
+import { expect, test } from "vitest";
+import { shortenName } from "./ItemName";
 
-afterEach(cleanup);
+const within = (characters: number) => (text: string) => text.length <= characters;
 
 test.each([
-  ["Thalassian Competitor's Plate Dunkers", "Plate Dunkers"],
-  ["Haranir Phial of Finesse", "of Finesse"],
-  ["Enchant Chest - Mark of the Worldsoul", "the Worldsoul"],
-  ["Enchant Weapon - Berserker's Rage", "Rage"],
-  ["Gleeful Glamour - Blood Elf", "Blood Elf"],
-  ["Blue Housing Dye", "Dye"],
-])("keeps whole words at the end of %s", (name, end) => {
-  expect(name.slice(nameEnd(name)! + 1)).toBe(end);
+  ["Thalassian Competitor's Plate Dunkers", 26, "Thalassian… Plate Dunkers"],
+  ["Thalassian Competitor's Cloth Cuffs", 27, "Thalassian Com… Cloth Cuffs"],
+  ["Thalassian Missive of the Harmonious", 32, "Thalassian Missive… Harmonious"],
+  ["Enchant Weapon - Berserker's Rage", 24, "Enchan… Berserker's Rage"],
+  ["Enchant Chest - Mark of the Worldsoul", 31, "Enchant Chest - Mark… Worldsoul"],
+  ["Silvermoon Health Potion", 16, "Silvermo… Potion"],
+])("shortens %s to %i characters without scraps of words", (name, width, expected) => {
+  expect(shortenName(name, within(width))).toBe(expected);
 });
 
-test.each(["Azeroot", "Mana Lily", "Null Voidfish"])("leaves %s in one piece", (name) => {
-  expect(nameEnd(name)).toBeNull();
+test("keeps both ends when not even the last word fits", () => {
+  expect(shortenName("Transmogrification", within(9))).toBe("Tran…tion");
+  expect(shortenName("Null Voidfish", within(9))).toBe("Null…fish");
 });
 
-test("a split name still reads as the full name", () => {
-  render(<button><ItemName>Haranir Phial of Finesse</ItemName></button>);
-  expect(screen.getByRole("button", { name: "Haranir Phial of Finesse" })).toBeVisible();
+test("never returns more than fits", () => {
+  for (const name of ["Thalassian Competitor's Plate Dunkers", "Enchant Shoulders - Amirdrassil's Grace", "Haranir Phial of Finesse", "Azeroot"]) {
+    for (let width = 3; width < name.length; width++) expect(shortenName(name, within(width)).length).toBeLessThanOrEqual(width);
+  }
 });
