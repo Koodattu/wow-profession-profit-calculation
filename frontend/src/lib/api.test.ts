@@ -1,15 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ApiError, fetchProfessions, formatPrice } from "./api";
+import { ApiError, fetchProfessions } from "./api";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-
-describe("displayed market values", () => {
-  test("zero profit is a known value, not missing data", () => {
-    expect(formatPrice(0)).toBe("0g 0s");
-    expect(formatPrice(-10000)).toBe("−1g 0s");
-    expect(formatPrice(12345678)).toBe("1 234g 56s");
-  });
-});
 
 describe("HTTP request deadline", () => {
   test("HTTP failures retain their status for catalog recovery", async () => {

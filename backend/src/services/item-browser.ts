@@ -4,6 +4,8 @@ import { items, professions } from "../db/schema";
 import { isDatabaseId } from "../routes/validation";
 import { currentMarketFilterQuery, getCurrentItemMarkets } from "./current-market";
 import { MAX_ITEM_EXPANSION } from "./item-expansion-data";
+import { withIcon } from "./item-summaries";
+import { getMarketAnalytics, type ItemStats } from "./market-analytics";
 
 const sorts = {
   "name-asc": sql`i.name ASC, i.id ASC`,
@@ -14,15 +16,30 @@ const sorts = {
   "quantity-desc": sql`quote.quantity DESC NULLS LAST, i.name ASC, i.id ASC`,
 };
 
+// Statistics live in memory, so these orders are applied after the filters.
+const statSorts = {
+  turnover: "turnover", sold: "movedPerDay", day: "change1d", week: "change7d", month: "change30d", quarter: "change90d",
+  usual: "deviation", supply: "supplyChange",
+} as const satisfies Record<string, keyof ItemStats>;
+
+function parseSort(sort: string) {
+  const [name, direction] = sort.split("-");
+  if (name && Object.hasOwn(statSorts, name) && (direction === "asc" || direction === "desc")) {
+    return { stat: statSorts[name as keyof typeof statSorts], direction };
+  }
+  if (!Object.hasOwn(sorts, sort)) throw new Error("Invalid sort order");
+  return { sql: sorts[sort as keyof typeof sorts] };
+}
+
 export function parseItemFilters(query: Record<string, string>) {
   const filters: SQL[] = [];
   const region = query.region || "eu";
   const type = query.type || "all";
   const search = (query.search || "").trim();
   const sort = query.sort || "name-asc";
+  const order = parseSort(sort);
   if (region !== "eu") throw new Error("Only the EU region is available");
   if (!["all", "commodity", "realm", "gear", "reagent", "crafted"].includes(type)) throw new Error("Invalid item type");
-  if (!Object.hasOwn(sorts, sort)) throw new Error("Invalid sort order");
   if (search.length > 100) throw new Error("Search must be 100 characters or fewer");
   if (query.searchMode && !["contains", "exact"].includes(query.searchMode)) throw new Error("Invalid search mode");
   if (search) {
@@ -30,6 +47,11 @@ export function parseItemFilters(query: Record<string, string>) {
       ? sql`lower(i.name) = lower(${search})`
       : sql`i.name ILIKE ${`%${search.replace(/[%_\\]/g, "\\$&")}%`}`;
     filters.push(/^\d+$/.test(search) && isDatabaseId(Number(search)) ? sql`(${nameMatch} OR i.id = ${Number(search)})` : nameMatch);
+  }
+  if (query.ids !== undefined) {
+    const ids = query.ids.split(",");
+    if (ids.length > 200 || ids.some((id) => !/^\d+$/.test(id) || !isDatabaseId(Number(id)))) throw new Error("Provide between 1 and 200 valid item IDs");
+    filters.push(sql`i.id IN (${sql.join(ids.map((id) => sql`${Number(id)}`), sql`, `)})`);
   }
   if (type === "commodity") filters.push(sql`i.market_type = 'commodity'`);
   if (type === "realm" || type === "gear") filters.push(sql`i.market_type = 'realm'`);
@@ -83,7 +105,7 @@ export function parseItemFilters(query: Record<string, string>) {
       filters.push(sql`i.quality_rank = ${rank}`);
     }
   }
-  let needsQuotes = sort.startsWith("price-") || sort.startsWith("quantity-");
+  let needsQuotes = /^(price|quantity|usual)-/.test(sort);
   const availability = query.availability || "all";
   if (!["all", "listed", "unlisted"].includes(availability)) throw new Error("Invalid availability");
   if (availability !== "all") {
@@ -104,32 +126,62 @@ export function parseItemFilters(query: Record<string, string>) {
   }
   const page = integer("page") ?? 1;
   const limit = integer("limit") ?? 50;
-  return { region, connectedRealmId, search, filters, needsQuotes, commodityOnly: type === "commodity", sort: sort as keyof typeof sorts,
+  return { region, connectedRealmId, search, filters, needsQuotes, commodityOnly: type === "commodity", order,
+    tradedOnly: query.traded === "true",
     page: Math.min(5000, Math.max(1, page)), limit: Math.min(200, Math.max(1, limit)) };
 }
 
 export async function browseItems(query: ReturnType<typeof parseItemFilters>) {
+  const analytics = await getMarketAnalytics(query.region);
   const quoteJoin = query.needsQuotes
     ? sql`LEFT JOIN (${currentMarketFilterQuery(query.region, query.connectedRealmId, query.commodityOnly)}) quote ON quote.item_id = i.id`
     : sql``;
   const from = sql`FROM items i ${quoteJoin} WHERE ${query.filters.length ? sql.join(query.filters, sql` AND `) : sql`true`}`;
   // Counts, matching rows and displayed quotes must agree during market refreshes.
   return db.transaction(async (tx) => {
-    const [count] = await tx.execute<{ total: number }>(sql`SELECT count(*)::int AS total ${from}`);
-    const total = count?.total ?? 0;
+    const { order } = query;
+    let matches: number[] | null = null;
+    if (order.stat || query.tradedOnly) {
+      const rows = await tx.execute<{ id: number; price: string | null }>(sql`SELECT i.id, ${query.needsQuotes ? sql`quote.min_price` : sql`NULL`} AS price ${from} ORDER BY ${order.sql ?? sorts["name-asc"]}`);
+      matches = rows.map((row) => row.id);
+      if (query.tradedOnly) matches = matches.filter((id) => analytics?.stats.get(id)?.steady);
+      if (order.stat) {
+        const { stat, direction } = order;
+        const prices = new Map(rows.map((row) => [row.id, Number(row.price)]));
+        const value = (id: number) => {
+          const stats = analytics?.stats.get(id);
+          // A realm's own price is what its players compare with the usual one.
+          if (stat === "deviation" && stats?.market === "realm") return prices.get(id) && stats.typical ? prices.get(id)! / stats.typical - 1 : null;
+          return stats?.[stat] ?? null;
+        };
+        const sign = direction === "asc" ? 1 : -1;
+        matches.sort((a, b) => {
+          const left = value(a);
+          const right = value(b);
+          return left === null || right === null ? Number(left === null) - Number(right === null) : sign * (left - right);
+        });
+      }
+    }
+    const total = matches?.length
+      ?? (await tx.execute<{ total: number }>(sql`SELECT count(*)::int AS total ${from}`))[0]?.total ?? 0;
     const totalPages = Math.ceil(total / query.limit);
     const page = Math.min(query.page, Math.max(1, totalPages));
+    const offset = (page - 1) * query.limit;
+    const pageIds = matches?.slice(offset, offset + query.limit);
+    const source = pageIds
+      ? sql`FROM items i JOIN unnest(${sql.param(pageIds)}::int[]) WITH ORDINALITY AS page(id, position) ON page.id = i.id ORDER BY page.position`
+      : sql`${from} ORDER BY ${order.sql!} LIMIT ${query.limit} OFFSET ${offset}`;
     const rows = await tx.execute<Omit<typeof items.$inferSelect, "metadataStatus" | "metadataUpdatedAt">>(sql`
       SELECT i.id, i.name, i.item_quality AS "itemQuality", i.quality_rank AS "qualityRank",
         i.is_reagent AS "isReagent", i.is_crafted_output AS "isCraftedOutput", i.market_type AS "marketType",
         i.item_class AS "itemClass", i.item_subclass AS "itemSubclass", i.inventory_type AS "inventoryType"
-      ${from} ORDER BY ${sorts[query.sort]} LIMIT ${query.limit} OFFSET ${(page - 1) * query.limit}
+      ${source}
     `);
     const markets = await getCurrentItemMarkets(query.region, rows.map(row => row.id), query.connectedRealmId, query.commodityOnly, tx);
     return {
       items: rows.map(item => {
         const market = markets.get(item.id);
-        return { ...item, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
+        return { ...withIcon(item), stats: analytics?.stats.get(item.id) ?? null, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
           regionLatestPrice: market?.commodityQuote ?? market?.euRealmBenchmark ?? null,
           realmLatestPrice: market?.selectedRealmQuote ?? null };
       }), total, page, totalPages,

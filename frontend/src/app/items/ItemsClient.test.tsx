@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ItemsClient from "./ItemsClient";
 import NavSettings from "../NavSettings";
 import { chooseRealm } from "@/test/choose-realm";
+import { money } from "@/test/money";
 import { selectedRealm } from "@/lib/selected-realm";
 
 vi.mock("next/navigation", async () => {
@@ -47,7 +48,7 @@ test("unknown expansion is bookmarkable and invalid expansion links can recover"
   window.history.replaceState(null, "", "/items?type=commodity&expansion=13");
   const { requests } = mockFilterMarket();
   render(<ItemsClient />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Some filters in this link are invalid");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This link has filters that do not exist");
   expect(requests).toHaveLength(0);
   fireEvent.change(screen.getByRole("combobox", { name: "Expansion" }), { target: { value: "unknown" } });
   await screen.findByRole("link", { name: "Fixture item" });
@@ -87,8 +88,9 @@ test("restores advanced filters from a URL and removes dependent subcategories w
   await screen.findByRole("option", { name: "Midnight Alchemy" });
   await screen.findByRole("link", { name: "Fixture item" });
   expect(screen.getByLabelText("Minimum price (gold)")).toHaveValue("1.25");
-  expect(screen.getByLabelText("Match the exact item name")).toBeChecked();
-  for (const [name, value] of [["Subcategory", "Cloth"], ["Equipment slot", "Head"], ["Rarity", "4"], ["Crafting rank", "2"], ["Crafting use", "reagent"], ["Profession catalog", "2906"], ["Availability", "listed"], ["Sort by", "quantity-desc"]]) {
+  expect(screen.getByLabelText("Exact name")).toBeChecked();
+  expect(screen.getByRole("columnheader", { name: "Listed" })).toHaveAttribute("aria-sort", "descending");
+  for (const [name, value] of [["Subcategory", "Cloth"], ["Equipment slot", "Head"], ["Rarity", "4"], ["Crafting rank", "2"], ["Crafting use", "reagent"], ["Profession", "2906"], ["Availability", "listed"]]) {
     expect(screen.getByRole("combobox", { name })).toHaveValue(value);
     fireEvent.change(screen.getByRole("combobox", { name }), { target: { value: "" } });
   }
@@ -125,7 +127,7 @@ test("invalid linked filters never silently broaden results and can be removed",
   window.history.replaceState(null, "", "/items?type=commodity&sort=constructor&minPrice=oops");
   const { requests } = mockFilterMarket();
   render(<ItemsClient />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Some filters in this link are invalid");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This link has filters that do not exist");
   expect(requests).toHaveLength(0);
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   fireEvent.click(screen.getByRole("button", { name: "Commodities" }));
@@ -173,14 +175,14 @@ test("a failed refresh labels retained prices and can be retried after switching
   await screen.findByRole("link", { name: "Fixture ore" });
   offline = true;
   chooseRealm("Two");
-  await screen.findByRole("button", { name: "Retry market" });
+  await screen.findByRole("button", { name: "Try again" });
   chooseRealm("One");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Showing the last loaded prices");
+  expect(await screen.findByRole("alert")).toHaveTextContent("These are the last ones loaded");
   expect(screen.getByRole("link", { name: "Fixture ore" })).toBeVisible();
   offline = false;
   price = 20000;
-  fireEvent.click(screen.getByRole("button", { name: "Retry market" }));
-  await screen.findByText("2g 0s");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText(money("2g"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -199,7 +201,6 @@ test("combines category and price filters, preserves them in detail links, and c
   await screen.findByRole("link", { name: "Fixture herb" });
   expect(window.location.search).toContain("category=Trade+Goods");
   expect(window.location.search).not.toContain("page=");
-  fireEvent.click(screen.getByRole("button", { name: /More filters/ }));
   fireEvent.change(screen.getByLabelText("Minimum price (gold)"), { target: { value: "0.0001" } });
   fireEvent.change(screen.getByLabelText("Maximum price (gold)"), { target: { value: "5.25" } });
   fireEvent.change(screen.getByLabelText("Minimum quantity"), { target: { value: "20" } });

@@ -17,8 +17,12 @@ The Market Quote for a realm-specific item in the user’s selected connected re
 _Avoid_: Realm price
 
 **EU Realm Benchmark**:
-The unweighted arithmetic mean of each connected realm’s minimum current buyout, excluding connected realms where the item is not listed.
+The unweighted arithmetic mean of each connected realm’s minimum current buyout, excluding connected realms where the item is not listed. The median of the same minimums accompanies it as the usual price of a realm item.
 _Avoid_: EU average, region price
+
+**Usual Price**:
+The median daily price of a commodity over the last 14 days. Deviations, flips and price movements are measured against it.
+_Avoid_: Average price, fair value
 
 **Recipe Valuation**:
 The set of Recipe Scenarios for one profession recipe in a market scope. It excludes auction fees and profession-stat effects unless explicitly stated.
@@ -26,6 +30,7 @@ _Avoid_: Recipe cost, profit calculation
 
 **Recipe Scenario**:
 A cost, output value, and gross-profit estimate for one reagent/output-rank combination or one salvage input. Values that depend on unavailable Market Quotes remain missing rather than using zero or partial inputs.
+Pages show net profit instead: the output value after the 5% auction cut, less the cost.
 _Avoid_: Rank result, calculation row
 
 **Recipe Scenario Key**:

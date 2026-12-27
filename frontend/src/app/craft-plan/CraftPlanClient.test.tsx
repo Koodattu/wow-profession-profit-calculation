@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RankScenario, RecipeProfitResult } from "@/lib/api";
 import { craftPlan } from "@/lib/craft-plan";
+import { money } from "@/test/money";
 import { selectedRealm } from "@/lib/selected-realm";
 import NavSettings from "@/app/NavSettings";
 import { chooseRealm } from "@/test/choose-realm";
@@ -49,36 +50,36 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test("each saved choice shows quantity-scaled cost, output and gross profit together", async () => {
+test("each saved choice shows quantity-scaled cost, output and profit after the auction cut", async () => {
   render(<CraftPlanClient />);
-  await screen.findByText("45g 0s");
+  await screen.findByText(money("45g"));
   const first = within(screen.getByLabelText("Five potions (Pure R1) estimates"));
-  expect(first.getByText("12g 0s")).toBeVisible();
-  expect(first.getByText("20g 0s")).toBeVisible();
-  expect(first.getByText("8g 0s")).toBeVisible();
+  expect(first.getByText(money("12g"))).toBeVisible();
+  expect(first.getByText(money("20g"))).toBeVisible();
+  expect(first.getByText(money("+7g"))).toBeVisible();
   const second = within(screen.getByLabelText("Two potions (Pure R1) estimates"));
-  expect(second.getByText("24g 0s")).toBeVisible();
-  expect(second.getByText("30g 0s")).toBeVisible();
-  expect(second.getByText("6g 0s")).toBeVisible();
+  expect(second.getByText(money("24g"))).toBeVisible();
+  expect(second.getByText(money("30g"))).toBeVisible();
+  expect(second.getByText(money("+4g 50s"))).toBeVisible();
   fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" }), { target: { value: "4" } });
-  expect(first.getByText("24g 0s")).toBeVisible();
-  expect(first.getByText("40g 0s")).toBeVisible();
-  expect(first.getByText("16g 0s")).toBeVisible();
+  expect(first.getByText(money("24g"))).toBeVisible();
+  expect(first.getByText(money("40g"))).toBeVisible();
+  expect(first.getByText(money("+14g"))).toBeVisible();
 });
 
 test("combined materials preserve ranks, multiply craft counts, persist edits and copy usable quantities", async () => {
   const view = render(<CraftPlanClient />);
-  await screen.findByText("45g 0s");
-  expect(screen.getByText("70g 0s")).toBeVisible();
-  expect(screen.getByText("25g 0s")).toBeVisible();
+  await screen.findByText(money("45g"));
+  expect(screen.getByText(money("70g"))).toBeVisible();
+  expect(screen.getByText(money("+21g 50s"))).toBeVisible();
   const materials = within(screen.getByRole("list", { name: "Combined reagents" }));
   expect(materials.getAllByRole("listitem")).toHaveLength(2);
-  expect(materials.getByText("18 needed")).toBeVisible();
-  expect(materials.getByText("3 needed")).toBeVisible();
-  expect(screen.getByText("2 crafts × 5 items = at least 10 output items")).toBeVisible();
+  expect(materials.getByText("18")).toBeVisible();
+  expect(materials.getByText("3")).toBeVisible();
+  expect(within(screen.getByLabelText("Five potions (Pure R1) estimates")).getByRole("cell", { name: "10" })).toBeVisible();
   fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" }), { target: { value: "4" } });
-  expect(screen.getByText("57g 0s")).toBeVisible();
-  expect(materials.getByText("24 needed")).toBeVisible();
+  expect(screen.getByText(money("57g"))).toBeVisible();
+  expect(materials.getByText("24")).toBeVisible();
   expect(loadPrices).toHaveBeenCalledTimes(1); // quantity editing does not refetch unchanged recipe IDs
   expect(loadPrices.mock.calls[0][0].searchParams.get("ids")).toBe("101,102");
   fireEvent.click(screen.getByRole("button", { name: "Copy list" }));
@@ -100,12 +101,12 @@ test("losses, zero output and missing quotes stay distinct in each choice's esti
   render(<CraftPlanClient />);
   await screen.findByText(/Some prices or recipe choices are unavailable/);
   const zero = within(screen.getByLabelText("Five potions (Pure R1) estimates"));
-  expect(zero.getByText("0g 0s")).toBeVisible();
-  expect(zero.getByText("−12g 0s")).toBeVisible();
-  expect(within(screen.getByLabelText("Two potions (Pure R1) estimates")).getByText("−9g 0s")).toBeVisible();
+  expect(zero.getByText(money("0c"))).toBeVisible();
+  expect(zero.getByText(money("−12g"))).toBeVisible();
+  expect(within(screen.getByLabelText("Two potions (Pure R1) estimates")).getByText(money("−9g 75s"))).toBeVisible();
   const missing = within(screen.getByLabelText("Five potions (Pure R2) estimates"));
-  expect(missing.getByText("9g 0s")).toBeVisible();
-  expect(missing.getAllByText("Unavailable")).toHaveLength(2);
+  expect(missing.getByText(money("9g"))).toBeVisible();
+  expect(missing.getAllByText("Unknown")).toHaveLength(2);
 });
 
 test("recipe and shopping links carry their plan section as return context", async () => {
@@ -122,7 +123,7 @@ test("invalid quantities retain the last valid totals, and removal can be undone
   for (const value of ["", "0", "-1", "1.5", "10001"]) {
     fireEvent.change(input, { target: { value } });
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText("45g 0s")).toBeVisible();
+    expect(screen.getByText(money("45g"))).toBeVisible();
   }
   fireEvent.click(screen.getByRole("button", { name: "Remove Five potions (Pure R1)" }));
   expect(screen.queryByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" })).toBeNull();
@@ -140,8 +141,8 @@ test("missing quotes never become partial totals, while unavailable recipes prev
   loadPrices.mockImplementation(async () => Response.json(missing));
   render(<CraftPlanClient />);
   await screen.findByText(/Some prices or recipe choices are unavailable/);
-  expect(within(screen.getByLabelText("Plan totals")).getAllByText("Unavailable")).toHaveLength(2);
-  expect(screen.getByText("Price unavailable")).toBeVisible();
+  expect(within(screen.getByLabelText("Plan totals")).getAllByText("Unknown")).toHaveLength(2);
+  expect(screen.getByText("Not for sale")).toBeVisible();
   expect(screen.getByRole("button", { name: "Copy list" })).toBeEnabled();
   act(() => restoreStored({ version: 1, entries: [...entries, { recipeId: 999, scenarioKey: "rank:1:1", crafts: 1 }] }));
   await screen.findByText(/Incomplete list: 1/);
@@ -154,9 +155,9 @@ test("a stalled old realm response cannot replace the new realm; failed refresh 
   render(<><NavSettings /><CraftPlanClient /></>);
   await waitFor(() => expect(loadPrices).toHaveBeenCalledTimes(1));
   chooseRealm("Realm 2");
-  await screen.findByText("45g 0s");
+  await screen.findByText(money("45g"));
   await act(async () => finishOld(Response.json([])));
-  expect(screen.getByText("45g 0s")).toBeVisible();
+  expect(screen.getByText(money("45g"))).toBeVisible();
   loadPrices.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByRole("button", { name: "Refresh prices" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Showing the last loaded quotes");
@@ -180,9 +181,9 @@ test("returning to a realm recovers after its earlier request failed", async () 
   render(<><NavSettings /><CraftPlanClient /></>);
   await screen.findByRole("alert");
   chooseRealm("Realm 2");
-  await screen.findByText("45g 0s");
+  await screen.findByText(money("45g"));
   chooseRealm("Realm 1");
-  await screen.findByText("45g 0s");
+  await screen.findByText(money("45g"));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -192,7 +193,7 @@ test("storage and clipboard failures leave the plan usable with explicit recover
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
   fireEvent.change(input, { target: { value: "4" } });
   expect(screen.getByRole("alert")).toHaveTextContent("lasts only for this session");
-  expect(screen.getByText("57g 0s")).toBeVisible();
+  expect(screen.getByText(money("57g"))).toBeVisible();
   writeClipboard.mockRejectedValue(new Error("denied"));
   fireEvent.click(screen.getByRole("button", { name: "Copy list" }));
   expect((await screen.findByRole("textbox", { name: "Shopping list text" }) as HTMLTextAreaElement).value).toContain("24 × Test herb");

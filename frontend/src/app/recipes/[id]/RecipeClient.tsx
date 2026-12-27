@@ -1,20 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import {
-  formatPrice,
-  type RecipeHistoryPoint,
-  type RecipeProfitResult,
-  type RankScenario,
-} from "@/lib/api";
+import { useState, type ReactNode } from "react";
+import { netProfit, type RankScenario, type RecipeHistoryPoint, type RecipeProfitResult } from "@/lib/api";
+import { professionIcon } from "@/lib/game-icons";
 import WowheadLink from "@/app/WowheadLink";
+import Change from "@/components/Change";
+import Hint from "@/components/Hint";
+import ItemIcon from "@/components/ItemIcon";
+import { Rank, RankedText } from "@/components/ItemLink";
+import Money from "@/components/Money";
+import Sparkline from "@/components/Sparkline";
+import { formatPrice } from "@/lib/money";
 import { getItemQualityClass } from "@/lib/item-quality";
 import TimeRangeTabs from "@/app/TimeRangeTabs";
 import HistoryLineChart from "@/app/HistoryLineChart";
 import HistoryRecords from "@/app/HistoryRecords";
 import HistoryLink from "@/app/HistoryLink";
-import { formatHistoryTime, isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
+import { isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
 import { useSelectedRealm } from "@/lib/selected-realm";
 import { projectRecipeDetail } from "@/lib/recipe-scenario-projection";
 import { craftPlan, useCraftPlan, validCraftCount, MAX_CRAFTS } from "@/lib/craft-plan";
@@ -57,257 +60,142 @@ export default function RecipeClient({ recipe, returnTo, historyRange, onHistory
     setMessage(error ? "" : `Added ${count.toLocaleString()} crafts of ${recipe.recipeName} (${label}).`);
   }
 
+  const product = recipe.scenarios.findLast((scenario) => scenario.outputIcon) ?? recipe.scenarios.at(-1);
   return (
-    <div>
-      <div className="mb-6">
-        <Link href={backHref} className="inline-flex min-h-11 items-center text-sm text-muted hover:text-accent transition-colors">
-          &larr; {fromPlan ? "Craft plan" : recipe.professionName}
-        </Link>
-        <h1 className="text-2xl font-bold mt-2">
-          <a
-            href={`https://www.wowhead.com/spell=${recipe.recipeId}`}
-            data-wowhead={`spell=${recipe.recipeId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
-          >
-            {recipe.recipeName}
-          </a>
-        </h1>
-        <p className="text-sm text-muted">
-          {recipe.professionName} &middot; Prices and quantities below are per craft.
-        </p>
-        <p className="text-sm text-muted mt-2">Gross estimates exclude auction fees and profession-stat procs. Check the required skill and concentration in game.</p>
-      </div>
-
-      <div className="mb-6 flex flex-wrap items-end gap-4 border-y border-border py-4">
-        <label className="text-sm text-muted">Crafts to add
+    <div className="grid gap-3">
+      <header className="panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+        <ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} size={48} fallback={professionIcon(recipe.professionName)} />
+        <div className="mr-auto min-w-0">
+          <h1 className={`page-title ${getItemQualityClass(product?.outputItemQuality)}`}>
+            <a href={`https://www.wowhead.com/spell=${recipe.recipeId}`} data-wowhead={`spell=${recipe.recipeId}`} target="_blank" rel="noopener noreferrer" className="hover:underline">{recipe.recipeName}</a>
+          </h1>
+          <Link href={backHref} className="inline-flex min-h-6 items-center text-xs text-accent hover:underline pointer-coarse:min-h-11">← {fromPlan ? "Craft plan" : recipe.professionName}</Link>
+        </div>
+        <label className="flex items-center gap-2 text-[13px] text-muted">Crafts to add
           <input type="number" min={1} max={MAX_CRAFTS} step={1} value={crafts}
             onChange={(event) => { setCrafts(event.target.value); setMessage(""); }}
-            aria-invalid={!valid} aria-describedby={!valid ? "craft-count-error" : undefined}
-            className="mt-1 block min-h-11 w-32 rounded-lg border border-border bg-card px-3 text-base text-foreground" />
+            aria-invalid={!valid} aria-describedby={!valid ? "craft-count-error" : undefined} className="control w-24" />
         </label>
-        <p className="max-w-sm pb-2 text-sm text-muted">Choose a scenario below to save its materials in your plan.</p>
-        <Link href="/craft-plan" className="inline-flex min-h-11 items-center text-accent hover:underline sm:ml-auto">View craft plan{plan.entries.length ? ` (${plan.entries.length})` : ""} →</Link>
-        {!valid && <p id="craft-count-error" className="w-full text-sm text-negative">Enter a whole number from 1 to 10,000.</p>}
-        {message && <p role="status" className="w-full text-sm text-positive">{message}</p>}
-        {planError && <p role="alert" className="w-full text-sm text-negative">{planError}</p>}
-        {plan.storage !== "saved" && <p className="w-full text-sm text-negative">{plan.storage === "session" ? "Browser storage is unavailable. Your plan lasts only for this session." : "The saved plan could not be read. Adding a recipe starts a new plan."}</p>}
+        <Link href="/craft-plan" className="button">Craft plan{plan.entries.length ? ` (${plan.entries.length})` : ""}</Link>
+        {!valid && <p id="craft-count-error" className="w-full text-right text-negative">Enter a whole number from 1 to 10,000.</p>}
+        {message && <p role="status" className="w-full text-right text-positive">{message}</p>}
+        {planError && <p role="alert" className="w-full text-right text-negative">{planError}</p>}
+        {plan.storage !== "saved" && <p className="w-full text-right text-negative">{plan.storage === "session" ? "This browser blocks storage, so your plan lasts only for this session." : "The saved plan could not be read. Adding a recipe starts a new plan."}</p>}
+      </header>
+
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-3">
+        {projectedScenarios.map(({ scenario, scenarioKey, label }) => <ScenarioCard key={scenarioKey} scenario={scenario} title={label}
+          crafts={valid ? count : null} canAdd={plan.ready && valid} onAdd={() => addScenario(scenarioKey, label)} itemLinkQuery={itemQuery.toString()} />)}
       </div>
 
-      <div className="border border-border rounded-lg bg-card p-4 mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">Scenario history · {realm.options.find((option) => option.id === realmId)?.label ?? "Selected realm"}</h2>
+      <section className="panel" aria-labelledby="recipe-history">
+        <div className="panel-head">
+          <h2 id="recipe-history" className="mr-auto"><Hint title="Cost and value over time" tip="Built from each item's lowest listing at the time, for one craft and before the auction cut. A price is kept until the item is seen again.">Cost and value</Hint> · {realm.options.find((option) => option.id === realmId)?.label ?? "Your realm"}</h2>
           <TimeRangeTabs value={historyRange} onChange={onHistoryRangeChange} />
         </div>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <details className="max-w-2xl text-xs leading-relaxed text-muted">
-            <summary className="min-h-11 cursor-pointer py-3">How historical estimates are calculated</summary>
-            <p>Cost and output value are per craft, using each item’s last known lowest quote. Quotes are carried forward between item observations until an explicit unavailable value. Daily estimates combine each item’s daily low; those lows may occur at different times. Supply is output items listed for sale, not the number produced by a craft. Auction fees and profession-stat procs are excluded.</p>
-          </details>
-          <HistoryLink connectedRealmId={realmId} />
-        </div>
-        {historyFailed && <div className="mt-3 text-sm" role="alert"><p className="text-muted">Couldn’t load price history. Current recipe prices are still available.</p><button type="button" onClick={onRetryHistory} className="mt-2 min-h-11 rounded-lg border border-border px-4 text-accent">Retry history</button></div>}
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {projectedScenarios.map(({ scenario, scenarioKey, label, history: scenarioHistory }) => {
-          return (
-            <ScenarioCard
-              key={scenarioKey}
-              scenario={scenario}
-              title={label}
-              historyData={scenarioHistory}
-              historyRange={historyRange}
-              historyLoading={historyLoading}
-              historyFailed={historyFailed}
-              crafts={valid ? count : null}
-              canAdd={plan.ready && valid}
-              onAdd={() => addScenario(scenarioKey, label)}
-              recipeId={recipe.recipeId}
-              scenarioKey={scenarioKey}
-              realmId={realmId}
-              itemLinkQuery={itemQuery.toString()}
-            />
-          );
-        })}
-      </div>
+        {historyFailed ? <div className="flex flex-col items-center gap-3 px-4 py-10 text-muted" role="alert"><p>Price history did not load. The current prices above still hold.</p><button type="button" onClick={onRetryHistory} className="button">Retry history</button></div>
+          : <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))]">
+            {projectedScenarios.map(({ scenario, scenarioKey, label, history: points }) => <ScenarioHistory key={scenarioKey} scenario={scenario} title={label} data={points}
+              range={historyRange} loading={historyLoading} recipeId={recipe.recipeId} scenarioKey={scenarioKey} realmId={realmId} />)}
+          </div>}
+        <div className="px-3 pb-2 text-[13px]"><HistoryLink connectedRealmId={realmId} /></div>
+      </section>
     </div>
   );
 }
 
-function ScenarioCard({
-  scenario,
-  title,
-  historyData,
-  historyRange,
-  historyLoading,
-  historyFailed,
-  crafts,
-  canAdd,
-  onAdd,
-  recipeId,
-  scenarioKey,
-  realmId,
-  itemLinkQuery,
-}: {
+function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }: {
   scenario: RankScenario;
   title: string;
-  historyData: RecipeHistoryPoint[];
-  historyRange: HistoryRange;
-  historyLoading: boolean;
-  historyFailed: boolean;
   crafts: number | null;
   canAdd: boolean;
   onAdd(): void;
+  itemLinkQuery: string;
+}) {
+  const { cost, outputTotalPrice, outputQuantity, outputMarket } = scenario;
+  const profit = netProfit(outputTotalPrice, cost.totalCost);
+  return (
+    <section className="panel flex min-w-0 flex-col" aria-label={title}>
+      <div className="panel-head">
+        <h2 className="mr-auto"><RankedText>{title}</RankedText></h2>
+        <button type="button" onClick={onAdd} disabled={!canAdd} aria-label={`Add ${title} to plan`} className="button button-primary">
+          Add {crafts?.toLocaleString("en-GB") ?? ""} to plan
+        </button>
+      </div>
+      <dl className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border px-3 py-2.5">
+        <Figure label={<Hint title="Profit" tip="After materials and the 5% auction cut. Bonus crafts and saved materials are not counted.">Profit</Hint>}><span className="text-xl font-semibold"><Money value={profit} signed /></span></Figure>
+        <Figure label="Margin"><span className="text-xl font-semibold">{profit === null || !cost.totalCost ? <span className="text-muted">–</span> : `${Math.round(profit / cost.totalCost * 100).toLocaleString("en-GB").replace("-", "−")}%`}</span></Figure>
+        {outputMarket && <>
+          <Figure label="Usual price">{outputMarket.typical === null ? "–" : <Money value={outputMarket.typical * outputQuantity} />}</Figure>
+          <Figure label="Week"><Change value={outputMarket.change7d} /></Figure>
+          {outputMarket.movedPerDay !== null && <Figure label="Gone a day">{Math.round(outputMarket.movedPerDay).toLocaleString("en-GB")}</Figure>}
+          <span className="ml-auto self-center"><Sparkline values={outputMarket.spark} width={96} height={28} /></span>
+        </>}
+      </dl>
+      <table className="grid-table" aria-label={`${title} materials`}>
+        <thead><tr><th scope="col">Material</th><th scope="col" className="num">Units</th><th scope="col" className="num">Each</th><th scope="col" className="num">Total</th></tr></thead>
+        <tbody>
+          {cost.reagents.map((reagent) => <tr key={reagent.slotIndex}>
+            <td className="fill"><span className="flex items-center gap-2"><ItemIcon icon={reagent.icon} quality={reagent.itemQuality} />
+              <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 truncate ${getItemQualityClass(reagent.itemQuality)}`}>{reagent.itemName}</WowheadLink><Rank value={reagent.qualityRank} /></span></td>
+            <td className="num">{reagent.quantity}</td>
+            <td className="num text-muted"><Money value={reagent.unitPrice} /></td>
+            <td className="num"><Money value={reagent.totalPrice} /></td>
+          </tr>)}
+        </tbody>
+        <tfoot className="border-t border-border [&_td]:font-semibold">
+          <tr><td colSpan={3}>Materials</td><td className="num"><Money value={cost.totalCost} /></td></tr>
+          <tr>
+            <td className="fill" colSpan={3}>{scenario.outputItemName ? <span className="flex items-center gap-2 font-normal"><ItemIcon icon={scenario.outputIcon} quality={scenario.outputItemQuality} />
+              <WowheadLink href={`/items/${scenario.outputItemId}?${itemLinkQuery}`} type="item" id={scenario.outputItemId!} className={`row-link min-w-0 truncate ${getItemQualityClass(scenario.outputItemQuality)}`}>{scenario.outputItemName}</WowheadLink>
+              {outputQuantity > 1 && <span className="text-muted">×{outputQuantity}</span>}</span> : <span className="font-normal text-muted">Unknown result</span>}</td>
+            <td className="num">{outputTotalPrice == null ? <span className="font-normal text-muted">Not listed</span> : <Money value={outputTotalPrice} />}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div className="mt-auto space-y-1 px-3 py-2 text-xs text-muted">
+        {crafts !== null && crafts > 1 && <p>{crafts.toLocaleString("en-GB")} crafts: {(crafts * outputQuantity).toLocaleString("en-GB")} output items for {cost.totalCost === null ? "an unknown cost" : formatPrice(cost.totalCost * crafts)}</p>}
+        {cost.totalCost === null && <p className="text-negative">Some materials are not for sale.</p>}
+        {(scenario.outputVariantCount ?? 0) > 1 && <p>Sells for the lowest of {scenario.outputVariantCount} listed versions.</p>}
+      </div>
+    </section>
+  );
+}
+
+function Figure({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return <div className="flex flex-col justify-between gap-0.5"><dt className="text-xs text-muted">{label}</dt><dd>{children}</dd></div>;
+}
+
+function ScenarioHistory({ scenario, title, data, range, loading, recipeId, scenarioKey, realmId }: {
+  scenario: RankScenario;
+  title: string;
+  data: RecipeHistoryPoint[];
+  range: HistoryRange;
+  loading: boolean;
   recipeId: number;
   scenarioKey: string;
   realmId: number | null;
-  itemLinkQuery: string;
 }) {
-  const profitColor = scenario.profit !== null ? (scenario.profit >= 0 ? "text-positive" : "text-negative") : "text-muted";
-  return (
-    <div className="min-w-0 border border-border rounded-lg bg-card p-4">
-      <h2 className="font-semibold mb-4">{title}</h2>
-      <div className="mb-4 border-b border-border pb-4">
-        <button type="button" onClick={onAdd} disabled={!canAdd} aria-label={`Add ${title} to plan`}
-          className="min-h-11 w-full rounded-lg bg-accent px-4 font-semibold text-background hover:bg-accent-hover disabled:opacity-50">
-          Add {crafts?.toLocaleString() ?? ""} {crafts === 1 ? "craft" : "crafts"} to plan
-        </button>
-        {crafts !== null && <p className="mt-2 text-sm text-muted">At least {(crafts * scenario.outputQuantity).toLocaleString()} output items · {formatMaybePrice(scenario.cost.totalCost === null ? null : scenario.cost.totalCost * crafts)} material cost</p>}
-      </div>
-
-      {/* Reagent breakdown */}
-      <div className="mb-4">
-        <h3 className="text-sm text-muted mb-2">Reagents</h3>
-        <table className="w-full text-sm">
-          <tbody>
-            {scenario.cost.reagents.map((r) => (
-              <tr key={r.slotIndex} className="border-b border-border/30">
-                <td className="py-1">
-                  <WowheadLink href={`/items/${r.itemId}?${itemLinkQuery}`} type="item" id={r.itemId} className={`${getItemQualityClass(r.itemQuality)} hover:underline`}>
-                    {r.itemName}
-                  </WowheadLink>
-                </td>
-                <td className="py-1 text-right text-muted">×{r.quantity}</td>
-                <td className="py-1 text-right">{formatMaybePrice(r.unitPrice)}</td>
-                <td className="py-1 text-right font-medium">{formatMaybePrice(r.totalPrice)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-border">
-              <td colSpan={3} className="py-2 font-medium">
-                Total Cost
-              </td>
-              <td className="py-2 text-right font-bold">{formatMaybePrice(scenario.cost.totalCost)}</td>
-            </tr>
-          </tfoot>
-        </table>
-        {scenario.cost.totalCost === null && <p className="text-xs text-negative mt-1">Some reagent prices unavailable</p>}
-        {(scenario.outputVariantCount ?? 0) > 1 && (
-          <p className="text-xs text-muted mt-1">Output price is the lowest listing across {scenario.outputVariantCount} auction variants.</p>
-        )}
-      </div>
-
-      {/* Output */}
-      <div className="border-t border-border pt-4">
-        <h3 className="text-sm text-muted mb-2">Output</h3>
-        <div className="flex justify-between text-sm">
-          <span>
-            {scenario.outputItemName ? (
-              <WowheadLink
-                href={`/items/${scenario.outputItemId}?${itemLinkQuery}`}
-                type="item"
-                id={scenario.outputItemId!}
-                className={`${getItemQualityClass(scenario.outputItemQuality)} hover:underline`}
-              >
-                {scenario.outputItemName}
-              </WowheadLink>
-            ) : (
-              <span className="text-muted">Unknown</span>
-            )}
-            {scenario.outputQuantity > 1 && <span className="text-muted"> ×{scenario.outputQuantity}</span>}
-          </span>
-          <span>{scenario.outputTotalPrice != null ? formatPrice(scenario.outputTotalPrice) : "No price data"}</span>
-        </div>
-      </div>
-
-      {/* Base Profit */}
-      <div className="border-t border-border pt-4 mt-4 flex justify-between items-center">
-        <span className="font-medium">Gross Profit Estimate</span>
-        <span className={`text-lg font-bold ${profitColor}`}>{scenario.profit !== null ? formatPrice(scenario.profit) : "—"}</span>
-      </div>
-
-      {!historyFailed && <div className="border-t border-border pt-4 mt-4">
-        <ScenarioHistoryChart
-          scenario={scenario}
-          data={historyData}
-          range={historyRange}
-          loading={historyLoading}
-        />
-        {!historyLoading && <HistoryRecords key={historyRange} range={historyRange}
-          rows={historyData.map((point) => ({ ...point }))}
-          filename={`copper-recipe-${recipeId}-${scenarioKey.replaceAll(":", "-")}-${realmId}-${historyRange}`}
-          label={`${title} observations`} context={{ recipe_id: recipeId, scenario: scenarioKey, region: "eu", connected_realm_id: realmId ?? "", range: historyRange, valuation_method: "last_known_item_lows" }}
-          columns={[
-            { key: "cost", label: "Cost / craft", csvLabel: "cost_per_craft_copper", format: (value) => formatPrice(Number(value)) },
-            { key: "output", label: "Output / craft", csvLabel: "output_per_craft_copper", format: (value) => formatPrice(Number(value)) },
-            { key: "outputQuantity", label: isDailyHistoryRange(historyRange) ? "Average units listed" : "Output units listed", csvLabel: isDailyHistoryRange(historyRange) ? "average_output_units_listed" : "output_units_listed" },
-          ]} />}
-      </div>}
-
+  const daily = isDailyHistoryRange(range);
+  if (loading) return <p className="grid min-h-96 place-items-center text-muted">Loading history…</p>;
+  if (!scenario.outputItemId || data.length <= 1) return <p className="grid min-h-40 place-items-center text-muted">No history for {title} in this range.</p>;
+  return <div className="min-w-0 border-border p-3 not-first:border-l">
+    <HistoryLineChart range={range} title={title} data={data} formatValue={formatPrice} pinSpikes series={[
+      { key: "cost", label: "Materials", color: "var(--chart-secondary)", dash: "5 4" },
+      { key: "output", label: "Sells for", color: "var(--accent)" },
+    ]} />
+    <div className="mt-3">
+      <HistoryLineChart range={range} title="Supply" data={data} series={[{ key: "outputQuantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
+        formatValue={(value) => Math.round(value).toLocaleString("en-GB")} compact />
     </div>
-  );
-}
-
-function formatMaybePrice(value: number | null): string {
-  return value === null ? "—" : formatPrice(value);
-}
-
-function ScenarioHistoryChart({
-  scenario,
-  data,
-  loading,
-  range,
-}: {
-  scenario: RankScenario;
-  data: RecipeHistoryPoint[];
-  loading: boolean;
-  range: HistoryRange;
-}) {
-
-  if (!scenario.outputItemId) {
-    return <p className="text-xs text-muted">Not enough data points for this scenario.</p>;
-  }
-
-  if (loading) {
-    return <p className="text-xs text-muted">Loading scenario history...</p>;
-  }
-
-  if (data.length <= 1) {
-    return <p className="text-xs text-muted">Not enough data points for this scenario.</p>;
-  }
-
-  return (
-    <>
-    <p className="mb-4 text-xs leading-relaxed text-muted">{data.length.toLocaleString()} {isDailyHistoryRange(range) ? "daily" : "hourly"} estimates · {formatHistoryTime(data[0].time, range)} to {formatHistoryTime(data[data.length - 1].time, range)}.
-      {isDailyHistoryRange(range) ? " Daily dates are UTC." : ` Times: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}</p>
-    <HistoryLineChart
-      range={range}
-      title="Cost and output value · per craft"
-      data={data}
-      series={[
-        { key: "cost", label: "Material cost", color: "var(--negative)", dash: "5 4" },
-        { key: "output", label: "Output value", color: "var(--positive)" },
-      ]}
-      formatValue={formatPrice}
-    />
-    <div className="mt-4">
-      <HistoryLineChart range={range} title={isDailyHistoryRange(range) ? "Output supply · average units listed" : "Output supply · units listed"}
-        data={data} series={[{ key: "outputQuantity", label: "Listed supply", color: "var(--chart-secondary)", type: "bar" }]}
-        formatValue={(value) => Math.round(value).toLocaleString()} compact />
-    </div>
-    </>
-  );
+    <div className="mt-2 text-[13px]"><HistoryRecords key={range} range={range}
+      rows={data.map((point) => ({ ...point }))}
+      filename={`copper-recipe-${recipeId}-${scenarioKey.replaceAll(":", "-")}-${realmId}-${range}`}
+      label={`${title} observations`} context={{ recipe_id: recipeId, scenario: scenarioKey, region: "eu", connected_realm_id: realmId ?? "", range, valuation_method: "last_known_item_lows" }}
+      columns={[
+        { key: "cost", label: "Cost / craft", csvLabel: "cost_per_craft_copper", format: (value) => formatPrice(Number(value)) },
+        { key: "output", label: "Output / craft", csvLabel: "output_per_craft_copper", format: (value) => formatPrice(Number(value)) },
+        { key: "outputQuantity", label: daily ? "Average units listed" : "Units listed", csvLabel: daily ? "average_output_units_listed" : "output_units_listed" },
+      ]} /></div>
+  </div>;
 }

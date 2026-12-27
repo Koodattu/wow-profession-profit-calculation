@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchRecipeCosts, type RecipeProfitResult, type ReagentCost } from "@/lib/api";
+import { fetchRecipeCosts, netProfit, type RecipeProfitResult, type ReagentCost } from "@/lib/api";
 import { type CraftPlanEntry } from "@/lib/craft-plan";
 import { projectRecipeDetail } from "@/lib/recipe-scenario-projection";
 import { selectedRealm, useSelectedRealm } from "@/lib/selected-realm";
@@ -61,11 +61,11 @@ export function valueCraftPlan(entries: CraftPlanEntry[], recipes: RecipeProfitR
       materials.set(reagent.itemId, { ...reagent, quantity, unitPrice, totalPrice: unitPrice === null ? null : unitPrice * quantity });
     }
     return { entry, recipe, choice, cost: rowCost, output: rowOutput,
-      profit: rowCost === null || rowOutput === null ? null : rowOutput - rowCost };
+      profit: netProfit(rowOutput, rowCost) };
   });
   return {
     rows, materials: [...materials.values()].sort((a, b) => a.itemName.localeCompare(b.itemName) || a.itemId - b.itemId),
-    cost, output, profit: cost === null || output === null ? null : output - cost,
+    cost, output, profit: netProfit(output, cost),
     incompleteChoices: missingChoices + incompleteMaterials,
   };
 }

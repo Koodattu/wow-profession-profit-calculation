@@ -6,6 +6,7 @@ import { syncConnectedRealms } from "../services/realm-sync";
 import { syncPendingItemMetadata } from "../services/item-metadata-sync";
 import { runTrackedJob } from "./tracked-job";
 import { syncGearData } from "../services/gear-data-sync";
+import { getMarketAnalytics } from "../services/market-analytics";
 
 type SchedulerGlobalState = typeof globalThis & {
   __wowSchedulerStarted?: boolean;
@@ -41,7 +42,10 @@ export function startScheduler(): void {
 
   cron.schedule(
     "5 * * * *",
-    () => runForEachRegion("Hourly market refresh", (regionId) => runMarketRefreshCycle(regionId, "scheduled").then(() => undefined)),
+    () => runForEachRegion("Hourly market refresh", async (regionId) => {
+      await runMarketRefreshCycle(regionId, "scheduled");
+      void getMarketAnalytics(regionId);
+    }),
     { noOverlap: true, name: "hourly-price-sync" },
   );
 
@@ -70,6 +74,7 @@ export async function runInitialSync(): Promise<void> {
   await runTrackedJob("gear-reference", syncGearData).catch((error) => console.error("[GearData] Keeping cached reference:", error));
   await runForEachRegion("Startup data sync", async (regionId) => {
     await runMarketRefreshCycle(regionId, "startup");
+    void getMarketAnalytics(regionId);
     await runTrackedJob(`item-metadata:${regionId}`, () => syncPendingItemMetadata(regionId));
   });
   await runTrackedJob("price-history-maintenance", runPriceMaintenance);

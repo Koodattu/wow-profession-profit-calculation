@@ -24,7 +24,7 @@ export default function WowheadTooltips() {
   return (
     <>
       <Script id="wowhead-config" strategy="afterInteractive">
-        {`const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false };`}
+        {`const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };`}
       </Script>
       <Script src="https://wow.zamimg.com/js/tooltips.js" strategy="afterInteractive" />
     </>

@@ -67,7 +67,7 @@ const recipe = createRecipeHistoryModule({
       scenarioKey: "rank:1:1", outputItemId: item, outputItemName: "Output", outputItemQuality: null,
       outputQuantity: 2, outputUnitPrice: null, outputTotalPrice: null, reagentRank: 1, outputRank: 1,
       cost: { reagents: [{ itemId: item, slotIndex: 1, quantity: 3, unitPrice: 0, totalPrice: 0,
-        itemName: "Reagent", itemQuality: null }], totalCost: 0 }, profit: null,
+        itemName: "Reagent", itemQuality: null, qualityRank: null }], totalCost: 0 }, profit: null,
     }],
   }),
 });

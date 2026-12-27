@@ -14,7 +14,7 @@ import GearMarket from "./GearMarket";
 const item: Item = { id: 271434, name: "Venom Rite Mantle", itemQuality: 4, qualityRank: null, isReagent: false, isCraftedOutput: false, marketType: "realm", itemClass: "Armor", itemSubclass: "Cloth", inventoryType: "Shoulder" };
 const variant = (key: string, level: number, myth = false): GearVariant => ({
   key, itemLevel: level, upgrade: myth ? { group: 618, level: 1, max: 6, name: "Myth", fullName: "Myth 1/6" } : null,
-  stats: [{ id: 40, name: "Versatility" }], tags: myth ? ["Mythic"] : [], sockets: 0, craftedStats: [40], unknownBonusIds: [], detailsIncomplete: false,
+  stats: [{ id: 40, name: "Versatility" }], tags: myth ? ["Mythic"] : [], sockets: 0, craftedStats: [40], unknownBonusIds: [], detailsIncomplete: false, pet: null,
   bonusLists: [12849], modifiers: [{ type: 29, value: 40 }], context: null,
   wowhead: { url: "https://www.wowhead.com/item=271434?bonus=12849&crafted-stats=40", tooltip: "item=271434&bonus=12849&crafted-stats=40" },
   realms: [1, 2].map((id) => ({ connectedRealmId: id, minBuyout: level * id, totalQuantity: 1, numAuctions: 1, observedAt: "2026-09-14T00:00:00Z" })),
@@ -147,5 +147,23 @@ test("retries a failed listing request and retains stack quantity and exact tool
   const auction = await screen.findByRole("link", { name: "View item tooltip for auction stack-auction" });
   expect(auction).toHaveAttribute("data-wowhead", "item=271434&bonus=12849&crafted-stats=40");
   expect(within(auction.closest("tr")!).getByText("3")).toBeTruthy();
-  expect(within(auction.closest("tr")!).getByText("0g 0s each")).toBeTruthy();
+  expect(within(auction.closest("tr")!).getByText("34c each")).toBeTruthy();
+});
+
+test("pets are listed by name and found by the name a flip links to", async () => {
+  const pet = (key: string, name: string): GearVariant => ({ ...variant(key, 0), itemLevel: null, stats: [], detailsIncomplete: true, pet: { name, icon: "pet", level: 25, quality: 3 } });
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [pet("a", "Golden Eye"), pet("b", "Overloaded Manaling")] });
+  render(<GearMarket item={{ ...item, id: 82800, name: "Pet Cage", itemClass: "Miscellaneous", itemSubclass: "BattlePet", inventoryType: "NON_EQUIP" }} initialScope="eu" initialPet="Golden Eye" />);
+  expect(await screen.findByRole("button", { name: /View listings for Golden Eye, level 25/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Overloaded Manaling/ })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Pet" }), { target: { value: "manal" } });
+  expect(screen.getByRole("button", { name: /View listings for Overloaded Manaling, level 25/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: "All EU realms", pressed: true })).toBeVisible();
+});
+
+test("an item without levels or upgrades is listed by name instead of missing gear details", async () => {
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [{ ...variant("only", 0), itemLevel: null, stats: [], detailsIncomplete: true }] });
+  render(<GearMarket item={{ ...item, name: "Rare pattern", itemClass: "Recipe", itemSubclass: "Tailoring", inventoryType: "NON_EQUIP" }} />);
+  expect(await screen.findByRole("button", { name: /View listings for Rare pattern/ })).toBeVisible();
+  expect(screen.queryByText(/unavailable/)).toBeNull();
 });

@@ -30,7 +30,7 @@ test.each([
   ["/craft-plan#plan-shopping", "craft plan"],
   ["/recipes/101?range=7d&realm=2&from=%2Fcraft-plan%23plan-recipes", "recipe"],
   ["/items?q=herb&page=2", "market"],
-  ["/flipping?minSpread=50", "realm comparison"],
+  ["/flipping?minSpread=50", "flips"],
 ])("item inspection returns to its originating view: %s", async (from, label) => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(item)));
   render(await ItemDetailPage({ params: Promise.resolve({ id: String(item.id) }), searchParams: Promise.resolve({ from }) }));
@@ -50,8 +50,8 @@ test("loads history only when requested and explains absent non-profession histo
   expect(screen.getByText("Current gear offers")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Price history" }));
   expect(state.history).toHaveBeenCalled();
-  expect(screen.getByText(/History combines all item versions/)).toBeVisible();
-  expect(screen.getByText(/We currently keep price history for profession items/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: /Price history/ })).toBeVisible();
+  expect(screen.getByText(/Price history is kept for profession items only/)).toBeVisible();
   expect(screen.getByText("Current gear offers")).not.toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Buyout listings" }));
   expect(screen.getByText("Current gear offers")).toBeVisible();
@@ -61,7 +61,7 @@ test("keeps a commodity's latest price visible even with only one observation", 
   state.history.mockReturnValue({ status: "ready", connectedRealmId: 1, prices: [{ time: "2026-09-16T12:00:00Z", min_price: 10000, avg_price: 20000, median_price: null, max_price: 30000, total_quantity: 17 }] });
   render(<ItemDetailClient item={{ ...item, marketType: "commodity", isReagent: true }} />);
   expect(screen.getByRole("heading", { name: "Price history · EU commodities" })).toBeVisible();
-  expect(screen.getByText("1g 0s")).toBeVisible();
+  expect(screen.getByText("1g")).toBeVisible();
   expect(screen.getByText("17")).toBeVisible();
   expect(screen.queryByText("Current gear offers")).toBeNull();
   expect(screen.queryByText("History chart")).toBeNull();

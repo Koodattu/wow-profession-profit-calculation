@@ -1,0 +1,72 @@
+import type { MarketAnalytics } from "./market-analytics";
+import { AUCTION_CUT, calculateNetProfit } from "./profit-policy";
+import { getAllRecipeValuations, type RecipeScenario, type RecipeValuation } from "./recipe-valuation";
+
+// A crafter who supplies more than this share would push the price down.
+const MARKET_SHARE = 0.05;
+const CACHE_SIZE = 20;
+
+export interface CraftOpportunity {
+  recipeId: number;
+  recipeName: string;
+  professionId: number;
+  professionName: string;
+  outputItemId: number;
+  outputQuantity: number;
+  reagentRank: number;
+  outputRank: number;
+  hasRanks: boolean;
+  cost: number;
+  /** Lowest listing now, for one craft. */
+  revenue: number;
+  netProfit: number;
+  margin: number;
+  /** Profit if the output returned to its usual price. */
+  usualProfit: number | null;
+  /** The lower of the two profits, so one odd listing does not lead the ranking. */
+  dependable: number;
+  soldPerDay: number | null;
+  /** Net profit per day from supplying a small share of what the market moves. */
+  potential: number | null;
+}
+
+function evaluate(recipe: RecipeValuation, scenario: RecipeScenario, analytics: MarketAnalytics | null): CraftOpportunity | null {
+  const netProfit = calculateNetProfit(scenario.outputTotalPrice, scenario.cost.totalCost);
+  // Below a gold there is nothing to earn per craft.
+  if (netProfit === null || netProfit < 10_000 || scenario.outputItemId === null || !scenario.cost.totalCost) return null;
+  const stats = analytics?.stats.get(scenario.outputItemId);
+  const cost = scenario.cost.totalCost;
+  const usualProfit = stats?.typical ? Math.floor(stats.typical * scenario.outputQuantity * (1 - AUCTION_CUT)) - cost : null;
+  const soldPerDay = stats?.movedPerDay ?? null;
+  const dependable = Math.min(netProfit, usualProfit ?? netProfit);
+  return {
+    recipeId: recipe.recipeId, recipeName: recipe.recipeName, professionId: recipe.professionId, professionName: recipe.professionName,
+    outputItemId: scenario.outputItemId, outputQuantity: scenario.outputQuantity,
+    reagentRank: scenario.reagentRank, outputRank: scenario.outputRank, hasRanks: recipe.qualityTierType !== "none",
+    cost, revenue: scenario.outputTotalPrice!, netProfit, margin: netProfit / cost, usualProfit, dependable, soldPerDay,
+    potential: soldPerDay === null || !stats?.steady ? null : Math.round(dependable * Math.max(0, soldPerDay * MARKET_SHARE / scenario.outputQuantity)),
+  };
+}
+
+const byPotential = (a: CraftOpportunity, b: CraftOpportunity) => (b.potential ?? -1) - (a.potential ?? -1) || b.dependable - a.dependable;
+
+const cache = new Map<string, Promise<CraftOpportunity[]>>();
+
+/** Every profitable recipe on one realm, most dependable daily profit first. */
+export function rankCrafts(regionId: string, connectedRealmId: number, observationKey: string, analytics: MarketAnalytics | null): Promise<CraftOpportunity[]> {
+  const key = `${regionId}:${connectedRealmId}:${observationKey}:${analytics?.observedAt.getTime() ?? 0}`;
+  let ranking = cache.get(key);
+  if (!ranking) {
+    ranking = getAllRecipeValuations(regionId, connectedRealmId).then((recipes) => recipes.flatMap((recipe) => {
+      const options = recipe.scenarios
+        // Reaching rank 2 with rank 1 reagents needs skill most crafters lack.
+        .filter((scenario) => scenario.isSalvage || recipe.qualityTierType === "none" ? scenario.reagentRank === 1 && scenario.outputRank === 1 : scenario.reagentRank === scenario.outputRank)
+        .flatMap((scenario) => evaluate(recipe, scenario, analytics) ?? []);
+      return options.sort(byPotential).slice(0, 1);
+    }).sort(byPotential));
+    if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
+    cache.set(key, ranking);
+    ranking.catch(() => cache.delete(key));
+  }
+  return ranking;
+}

@@ -3,10 +3,15 @@ import { env } from "./config/env";
 import { startScheduler, runInitialSync } from "./jobs/scheduler";
 import { initializeDatabase } from "./startup";
 import { loadSavedGearData } from "./services/gear-data-sync";
+import { getMarketAnalytics } from "./services/market-analytics";
+import { ACTIVE_REGIONS } from "./config/regions";
 
 // Migrations and the bundled catalog are required for the API to be usable.
 await initializeDatabase();
 await loadSavedGearData();
+
+// The first visitor should not wait for months of history to be read.
+for (const regionId of ACTIVE_REGIONS) void getMarketAnalytics(regionId);
 
 // External price data can refresh in the background after startup.
 startScheduler();

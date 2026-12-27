@@ -35,15 +35,15 @@ export default function NavSettings() {
         dialog.current?.showModal();
         search.current?.focus();
       }}
-      className="flex min-h-11 w-40 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm text-foreground hover:bg-card-hover disabled:opacity-60 sm:w-56">
-      <span className="min-w-0 break-words">{label}</span>
+      className="button realm-button max-w-52 justify-between">
+      <span className="min-w-0 truncate">{label}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4 shrink-0"><path d="m4 6 4 4 4-4" /></svg>
     </button>
     {unavailable && <button type="button" onClick={() => void selectedRealm.retry()} className="min-h-11 px-2 text-sm text-accent" aria-label="Retry loading realms">Retry</button>}
 
     <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}
       onClose={() => trigger.current?.focus()}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/60">
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto overscroll-contain rounded-md border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/60">
       <div className="z-10 border-b border-border bg-card px-5 pb-4 pt-3 sm:sticky sm:top-0">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <h2 id={titleId} className="min-w-0 text-lg font-semibold">Choose your realm</h2>

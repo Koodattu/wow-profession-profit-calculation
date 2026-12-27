@@ -196,6 +196,7 @@ async function loadEuRealmBenchmarks(regionId: string, itemIds: number[], reader
       .select({
         itemId: perRealm.itemId,
         averageMinPrice: sql<number>`avg(${perRealm.minPrice})::bigint`,
+        medianMinPrice: sql<number>`(percentile_cont(0.5) WITHIN GROUP (ORDER BY ${perRealm.minPrice}))::bigint`,
         totalQuantity: sql<number>`sum(${perRealm.totalQuantity})::bigint`,
         numAuctions: sql<number>`sum(${perRealm.numAuctions})::int`,
         observedAt: sql<Date>`max(${perRealm.observedAt})`.mapWith(realmLatest.observedAt),
@@ -210,7 +211,7 @@ async function loadEuRealmBenchmarks(regionId: string, itemIds: number[], reader
       quotes.set(Number(row.itemId), {
         minPrice: averageMinPrice,
         avgPrice: averageMinPrice,
-        medianPrice: null,
+        medianPrice: Number(row.medianMinPrice),
         maxPrice: averageMinPrice,
         totalQuantity: Number(row.totalQuantity),
         numAuctions: Number(row.numAuctions),

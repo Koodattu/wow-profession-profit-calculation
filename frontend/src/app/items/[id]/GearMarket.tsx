@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { fetchGearListings, fetchGearVariants, formatPrice, type GearListingsResponse, type GearVariant, type GearVariantsResponse, type Item } from "@/lib/api";
+import { fetchGearListings, fetchGearVariants, type GearListingsResponse, type GearVariant, type GearVariantsResponse, type Item } from "@/lib/api";
+import ItemIcon from "@/components/ItemIcon";
+import Money from "@/components/Money";
+import { getItemQualityClass } from "@/lib/item-quality";
 import { useSelectedRealm, type RealmOption } from "@/lib/selected-realm";
+import { formatPrice } from "@/lib/money";
 import styles from "./ItemMarket.module.css";
 
-const emptyFilters = { level: "", track: "", stat: "", secondStat: "", tag: "", socket: "" };
+const emptyFilters = { level: "", track: "", stat: "", secondStat: "", tag: "", socket: "", pet: "" };
 const primaryStats = new Set([3, 4, 5, 7, 71, 72, 73, 74]);
 const pageSize = 12;
+
+/** Recipes, bags and the like have no level, stats or upgrades worth reporting as missing. */
+const isGear = (item: Item) => item.itemClass === null || ["Armor", "Weapon", "Profession"].includes(item.itemClass);
 
 export function versionName(variant: GearVariant): string {
   return [variant.itemLevel === null ? "Item level unavailable" : `ilvl ${variant.itemLevel}`,
@@ -15,20 +22,22 @@ export function versionName(variant: GearVariant): string {
   ].filter(Boolean).join(" · ");
 }
 
+const level = (variant: GearVariant) => variant.itemLevel ?? variant.pet?.level ?? null;
+
 function statNames(variant: GearVariant): string {
   return variant.stats.filter((stat) => !primaryStats.has(stat.id)).map((stat) => stat.name).join(" / ");
 }
 
-export default function GearMarket({ item }: { item: Item }) {
+export default function GearMarket({ item, initialScope = "realm", initialPet = "" }: { item: Item; initialScope?: "realm" | "eu"; initialPet?: string }) {
   const realmState = useSelectedRealm();
   const realmId = realmState.status === "ready" ? realmState.selectedId : null;
   const localRealm = realmState.options.find((realm) => realm.id === realmId);
   const [data, setData] = useState<GearVariantsResponse | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [filters, setFilters] = useState({ ...emptyFilters, pet: initialPet });
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [scope, setScope] = useState<"realm" | "eu">("realm");
+  const [scope, setScope] = useState(initialScope);
   const allRealms = scope === "eu" || realmId === null;
   const [sort, setSort] = useState("price");
   const [pagination, setPagination] = useState({ key: "", page: 0 });
@@ -41,7 +50,11 @@ export default function GearMarket({ item }: { item: Item }) {
   }, [item.id, retry]);
 
   const variants = data?.variants ?? [];
-  const filtered = variants.filter((variant) => (!filters.level || String(variant.itemLevel) === filters.level)
+  const plain = (variant: GearVariant) => !isGear(item) && !variant.stats.length && !variant.upgrade && !variant.tags.length;
+  const hasPets = variants.some((variant) => variant.pet);
+  const petQuery = filters.pet.trim().toLowerCase();
+  const filtered = variants.filter((variant) => (!petQuery || variant.pet?.name.toLowerCase().includes(petQuery))
+    && (!filters.level || String(variant.itemLevel) === filters.level)
     && (!filters.track || (filters.track === "none" ? !variant.upgrade : String(variant.upgrade?.group) === filters.track))
     && (!filters.stat || variant.stats.some((value) => String(value.id) === filters.stat))
     && (!filters.secondStat || variant.stats.some((value) => String(value.id) === filters.secondStat))
@@ -51,7 +64,7 @@ export default function GearMarket({ item }: { item: Item }) {
     const realms = variant.realms.filter((realm) => allRealms || realm.connectedRealmId === realmId)
       .toSorted((a, b) => a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
     return realms.length ? [{ variant, cheapest: realms[0], listings: realms.reduce((sum, realm) => sum + realm.numAuctions, 0) }] : [];
-  }).sort((a, b) => (sort === "level" ? (b.variant.itemLevel ?? -1) - (a.variant.itemLevel ?? -1)
+  }).sort((a, b) => (sort === "level" ? (level(b.variant) ?? -1) - (level(a.variant) ?? -1)
     : sort === "listings" ? b.listings - a.listings : 0)
     || a.cheapest.minBuyout - b.cheapest.minBuyout || a.variant.key.localeCompare(b.variant.key));
 
@@ -78,16 +91,16 @@ export default function GearMarket({ item }: { item: Item }) {
         <button aria-pressed={!allRealms} disabled={!localRealm} title={localRealm?.fullLabel} onClick={() => setScope("realm")}>{localRealm?.label ?? "Your realm"}</button>
         <button aria-pressed={allRealms} onClick={() => setScope("eu")}>All EU realms</button>
       </div>
-      <p className={styles.quiet}>Prices per item · hourly snapshots</p>
+      <dl className={styles.marketSummary}>
+        <div><dt>Cheapest</dt><dd className={styles.gold}>{lowestPrice === null ? "–" : formatPrice(lowestPrice)}</dd></div>
+        <div><dt>Listings</dt><dd>{listingCount.toLocaleString("en-GB")}</dd></div>
+        <div><dt>Realms selling</dt><dd>{matchingRealms} of {realmState.options.length || "–"}</dd></div>
+      </dl>
       {variants.length > 1 && <button className={styles.mobileFilterToggle} aria-expanded={filtersOpen} aria-controls={`item-filters-${item.id}`} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filterCount > 0 && ` (${filterCount})`} {filtersOpen ? "−" : "+"}</button>}
-    </div>
-    <div className={styles.marketSummary}>
-      <div><span>Lowest matching buyout</span><strong className={styles.gold}>{lowestPrice === null ? "—" : formatPrice(lowestPrice)}</strong><small>{allRealms ? "Across EU realms" : `On ${localRealm?.label}`}</small></div>
-      <div><span>Matching listings</span><strong>{listingCount.toLocaleString()}</strong><small>{offers.length.toLocaleString()} {offers.length === 1 ? "version" : "versions"}</small></div>
-      <div><span>Realm availability</span><strong>{matchingRealms}<small> / {realmState.options.length || "—"}</small></strong><small>Realm groups with matching versions</small></div>
     </div>
     <div className={styles.offerSurface}>
       {variants.length > 1 && <div id={`item-filters-${item.id}`} className={styles.filters} data-open={filtersOpen}>
+        {hasPets && <label className={styles.filter}><span>Pet</span><input type="search" className="control" value={filters.pet} onChange={(event) => changeFilter("pet", event.target.value)} /></label>}
         {tracks.length > 0 && <Filter label="Upgrade track" value={filters.track} onChange={(value) => changeFilter("track", value)}><option value="">Any track</option>{tracks.map((track) => <option key={track.group} value={track.group}>{track.name ?? "Upgrade"} · {track.max} ranks</option>)}{variants.some((v) => !v.upgrade) && <option value="none">No upgrade track</option>}</Filter>}
         {(levels.length + Number(variants.some((v) => v.itemLevel === null))) > 1 && <Filter label="Item level" value={filters.level} onChange={(value) => changeFilter("level", value)}><option value="">Any item level</option>{levels.map((level) => <option key={level} value={level}>{level}</option>)}{variants.some((v) => v.itemLevel === null) && <option value="null">Unknown item level</option>}</Filter>}
         {stats.length > 1 && <>
@@ -102,25 +115,24 @@ export default function GearMarket({ item }: { item: Item }) {
       </div>}
       <div className={styles.resultsToolbar}>
         <h2 aria-live="polite">{offers.length.toLocaleString()} {offers.length === 1 ? "version" : "versions"}{" "}<span>{allRealms ? " across EU realms" : ` on ${localRealm?.label}`}</span></h2>
-        <label className={styles.sort}>Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option><option value="level">Highest item level</option><option value="listings">Most listings</option></select></label>
+        <label className={styles.sort}>Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option><option value="level">{hasPets ? "Highest level" : "Highest item level"}</option><option value="listings">Most listings</option></select></label>
       </div>
-      {offers.length === 0 ? <div className={styles.empty}><h3>No matching offers{!allRealms && ` on ${localRealm?.label}`}</h3><p>{matchingRealms > 0 ? `Matching versions are available on ${matchingRealms} other realm groups.` : "Try a different item level, upgrade track, or stat combination."}</p><div className={styles.emptyActions}>{!allRealms && <button className={styles.action} onClick={() => setScope("eu")}>Search all EU realms</button>}{filterCount > 0 && <button className={styles.textButton} onClick={() => setFilters(emptyFilters)}>Reset filters</button>}</div></div>
+      {offers.length === 0 ? <div className={styles.empty}><h3>No matching offers{!allRealms && ` on ${localRealm?.label}`}</h3><p>{matchingRealms > 0 ? `Matching versions are available on ${matchingRealms} other realm groups.` : hasPets ? "Try another pet name." : "Try a different item level, upgrade track, or stat combination."}</p><div className={styles.emptyActions}>{!allRealms && <button className={styles.action} onClick={() => setScope("eu")}>Search all EU realms</button>}{filterCount > 0 && <button className={styles.textButton} onClick={() => setFilters(emptyFilters)}>Reset filters</button>}</div></div>
         : <>
           <div className={`${styles.offerGrid} ${styles.columnHead}`} aria-hidden="true"><span>Item version</span><span>Stats</span><span>Lowest buyout</span><span>Listings</span><span /></div>
           <div className={styles.offerList}>{offers.slice(page * pageSize, (page + 1) * pageSize).map(({ variant, cheapest, listings }) => {
             const realm = realmState.options.find((option) => option.id === cheapest.connectedRealmId);
-            return <button key={variant.key} className={`${styles.offerGrid} ${styles.offerRow}`} aria-label={`View listings for ${versionName(variant)}, ${statNames(variant) || "no secondary stats"}, from ${formatPrice(cheapest.minBuyout)}`} onClick={() => setSelection({ variant, realmId: cheapest.connectedRealmId })}>
-              <span className={styles.versionCell}><span className={styles.levelBadge}>{variant.itemLevel ?? "?"}<small>ilvl</small></span><span><strong>{variant.upgrade ? variant.upgrade.fullName ?? `${variant.upgrade.name ?? "Upgrade"} ${variant.upgrade.level}/${variant.upgrade.max}` : variant.tags.join(" · ") || (variant.detailsIncomplete ? "Version details unavailable" : "Standard")}</strong><small>{variant.upgrade ? variant.tags.join(" · ") || "Upgradeable" : variant.detailsIncomplete ? "Track unavailable" : "No upgrade track"}{variant.sockets > 0 && ` · ${variant.sockets} ${variant.sockets === 1 ? "socket" : "sockets"}`}</small><span className={styles.mobileStats}>{statNames(variant) || (variant.detailsIncomplete ? "Stats unavailable" : "No secondary stats")}</span></span></span>
-              <span className={styles.statCell}>{statNames(variant) || "—"}</span>
-              <span className={styles.priceCell}><strong>{formatPrice(cheapest.minBuyout)}</strong><small title={allRealms ? realm?.fullLabel : undefined}>{allRealms ? realm?.label ?? `Realm ${cheapest.connectedRealmId}` : variant.realms.length > 1 ? `On ${variant.realms.length} realm groups` : "Only on this realm"}</small><span className={styles.mobileStats}>{listings.toLocaleString()} {listings === 1 ? "listing" : "listings"}</span></span>
+            return <button key={variant.key} className={`${styles.offerGrid} ${styles.offerRow}`} aria-label={`View listings for ${plain(variant) ? variant.pet ? `${variant.pet.name}, level ${variant.pet.level}` : item.name : `${versionName(variant)}, ${statNames(variant) || "no secondary stats"}`}, from ${formatPrice(cheapest.minBuyout)}`} onClick={() => setSelection({ variant, realmId: cheapest.connectedRealmId })}>
+              <span className={styles.versionCell}>{plain(variant) ? <><ItemIcon icon={variant.pet?.icon ?? item.icon} quality={variant.pet?.quality ?? item.itemQuality} size={28} /><span><strong className={getItemQualityClass(variant.pet?.quality ?? item.itemQuality)}>{variant.pet?.name ?? item.name}</strong>{variant.pet?.level != null && <small>Level {variant.pet.level}</small>}</span></> : <><span className={styles.levelBadge}>{variant.itemLevel ?? "?"}<small>ilvl</small></span><span><strong>{variant.upgrade ? variant.upgrade.fullName ?? `${variant.upgrade.name ?? "Upgrade"} ${variant.upgrade.level}/${variant.upgrade.max}` : variant.tags.join(" · ") || (variant.detailsIncomplete ? "Version details unavailable" : "Standard")}</strong><small>{variant.upgrade ? variant.tags.join(" · ") || "Upgradeable" : variant.detailsIncomplete ? "Track unavailable" : "No upgrade track"}{variant.sockets > 0 && ` · ${variant.sockets} ${variant.sockets === 1 ? "socket" : "sockets"}`}</small><span className={styles.mobileStats}>{statNames(variant) || (variant.detailsIncomplete ? "Stats unavailable" : "No secondary stats")}</span></span></>}</span>
+              <span className={styles.statCell}>{statNames(variant) || "–"}</span>
+              <span className={styles.priceCell}><strong><Money value={cheapest.minBuyout} /></strong><small title={allRealms ? realm?.fullLabel : undefined}>{allRealms ? realm?.label ?? `Realm ${cheapest.connectedRealmId}` : variant.realms.length > 1 ? `On ${variant.realms.length} realm groups` : "Only on this realm"}</small><span className={styles.mobileStats}>{listings.toLocaleString()} {listings === 1 ? "listing" : "listings"}</span></span>
               <span className={styles.countCell}>{listings.toLocaleString()}</span><span className={styles.rowArrow} aria-hidden="true">↗</span>
             </button>;
           })}</div>
           <Pagination page={page + 1} pages={pageCount} label="versions" onChange={(next) => setPagination({ key: pageKey, page: next - 1 })} />
         </>}
     </div>
-    <p className={styles.footnote}>Each row is an exact item version. Open an offer to compare its realm prices and view individual auctions.</p>
-    {selection && <OfferDetails key={`${selection.variant.key}:${selection.realmId}`} item={item} variant={selection.variant} initialRealmId={selection.realmId} realms={realmState.options} dataVersion={data.dataVersion} onClose={() => setSelection(null)} />}
+    {selection && <OfferDetails key={`${selection.variant.key}:${selection.realmId}`} item={item} plain={plain(selection.variant)} variant={selection.variant} initialRealmId={selection.realmId} realms={realmState.options} dataVersion={data.dataVersion} onClose={() => setSelection(null)} />}
   </section>;
 }
 
@@ -133,8 +145,8 @@ function Pagination({ page, pages, label, onChange }: { page: number; pages: num
   return <nav className={styles.pagination} aria-label={`${label} pages`}><button disabled={page === 1} onClick={() => onChange(page - 1)}>← Previous</button><span>Page {page} of {pages}</span><button disabled={page === pages} onClick={() => onChange(page + 1)}>Next →</button></nav>;
 }
 
-function OfferDetails({ item, variant, initialRealmId, realms, dataVersion, onClose }: {
-  item: Item; variant: GearVariant; initialRealmId: number; realms: RealmOption[]; dataVersion: GearVariantsResponse["dataVersion"]; onClose: () => void;
+function OfferDetails({ item, plain, variant, initialRealmId, realms, dataVersion, onClose }: {
+  item: Item; plain: boolean; variant: GearVariant; initialRealmId: number; realms: RealmOption[]; dataVersion: GearVariantsResponse["dataVersion"]; onClose: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   const [realmId, setRealmId] = useState(initialRealmId);
@@ -175,14 +187,15 @@ function OfferDetails({ item, variant, initialRealmId, realms, dataVersion, onCl
       <header className={styles.drawerHeader}><span>Offer details</span><button onClick={onClose} aria-label="Close offer details">✕</button></header>
       <div className={styles.drawerBody}>
         <p className={styles.eyebrow}>{item.itemSubclass ?? item.itemClass}{item.inventoryType && ` · ${item.inventoryType}`}</p>
-        <h2 id="offer-title">{item.name}</h2>
-        <p className={styles.drawerVersion}>{versionName(variant)}</p>
-        <p className={styles.drawerStats}>{statNames(variant) || (variant.detailsIncomplete ? "Stats unavailable" : "No secondary stats")}{variant.sockets > 0 && ` · ${variant.sockets} ${variant.sockets === 1 ? "socket" : "sockets"}`}</p>
+        <h2 id="offer-title">{variant.pet?.name ?? item.name}</h2>
+        {variant.pet?.level != null && <p className={styles.drawerVersion}>Level {variant.pet.level}</p>}
+        {!plain && <><p className={styles.drawerVersion}>{versionName(variant)}</p>
+        <p className={styles.drawerStats}>{statNames(variant) || (variant.detailsIncomplete ? "Stats unavailable" : "No secondary stats")}{variant.sockets > 0 && ` · ${variant.sockets} ${variant.sockets === 1 ? "socket" : "sockets"}`}</p></>}
         <a className={styles.wowhead} href={variant.wowhead.url} data-wowhead={variant.wowhead.tooltip} target="_blank" rel="noopener noreferrer">View exact item on Wowhead ↗</a>
-        {variant.detailsIncomplete && <p className={styles.footnote}>Some item details are unavailable. Check the Wowhead tooltip for supported stats and effects.</p>}
+        {variant.detailsIncomplete && !plain && <p className={styles.footnote}>Some item details are unavailable. Check the Wowhead tooltip for supported stats and effects.</p>}
         <div className={styles.realmChoice}><Filter label="Compare this version on other realms" value={String(realmId)} onChange={(value) => { setRealmId(Number(value)); setPage(1); }}>{quotes.map((quote) => {
           const option = realms.find((realm) => realm.id === quote.connectedRealmId);
-          return <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{option?.label ?? `Realm ${quote.connectedRealmId}`} — {formatPrice(quote.minBuyout)}</option>;
+          return <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{option?.label ?? `Realm ${quote.connectedRealmId}`}: {formatPrice(quote.minBuyout)}</option>;
         })}</Filter><p title={realm?.fullLabel}>{realm?.fullLabel ?? `Realm ${realmId}`}</p></div>
         <div className={styles.drawerPrice}><span>Lowest buyout per item on {realm?.label ?? `Realm ${realmId}`}</span><strong>{formatPrice(quote.minBuyout)}</strong><small>{quote.minBuyout === quotes[0].minBuyout ? "Lowest price across EU realms for this version" : `EU lowest: ${formatPrice(quotes[0].minBuyout)}`}</small></div>
         <section aria-label="Buyout listings" className={styles.listings}>

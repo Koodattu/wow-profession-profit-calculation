@@ -5,6 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { HISTORY_RANGES, type HistoryRange } from "./time-ranges";
 import { selectedRealm, useSelectedRealm } from "./selected-realm";
 
+/** Long enough to show the usual price and four weekly resets. */
+const DEFAULT_RANGE: HistoryRange = "30d";
+
 export function updateHistoryQuery(values: Record<string, string | null>) {
   const url = new URL(window.location.href);
   for (const [key, value] of Object.entries(values)) {
@@ -18,9 +21,9 @@ export function useHistoryRange(realmScoped: boolean) {
   const query = useSearchParams();
   const realm = useSelectedRealm();
   const requested = query?.get("range");
-  const range = HISTORY_RANGES.find((option) => option.value === requested)?.value ?? "24h";
+  const range = HISTORY_RANGES.find((option) => option.value === requested)?.value ?? DEFAULT_RANGE;
   function setRange(next: HistoryRange) {
-    updateHistoryQuery({ range: next === "24h" ? null : next,
+    updateHistoryQuery({ range: next === DEFAULT_RANGE ? null : next,
       ...(realmScoped && realm.status === "ready" ? { realm: String(realm.selectedId) } : {}) });
   }
   return { range, setRange };

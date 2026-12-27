@@ -24,7 +24,7 @@ interface WowheadLinkProps {
  */
 export default function WowheadLink({ href, type, id, children, className }: WowheadLinkProps) {
   return (
-    <Link href={href} data-wowhead={`${type}=${id}`} className={className}>
+    <Link href={href} data-wowhead={`${type}=${id}`} data-tooltip-mode="cursor" className={className}>
       {children}
     </Link>
   );

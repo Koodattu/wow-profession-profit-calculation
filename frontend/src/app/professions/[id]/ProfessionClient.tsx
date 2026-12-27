@@ -2,250 +2,173 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { formatPrice, type ProfessionRecipeCost, type ProfessionDetail } from "@/lib/api";
+import { Fragment, type ReactNode } from "react";
 import WowheadLink from "@/app/WowheadLink";
-import { NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
+import Change from "@/components/Change";
+import Hint from "@/components/Hint";
+import ItemIcon from "@/components/ItemIcon";
+import { RankedText } from "@/components/ItemLink";
+import Money from "@/components/Money";
+import { Notice } from "@/components/Panel";
+import Segmented from "@/components/Segmented";
+import { sortRows, type SortState } from "@/components/SortHeader";
+import Sparkline from "@/components/Sparkline";
 import { useProfessionValuation } from "@/features/profession-valuation";
+import { netProfit, type ProfessionDetail, type ProfessionRecipeCost, type RankScenario } from "@/lib/api";
+import { professionIcon } from "@/lib/game-icons";
+import { getItemQualityClass } from "@/lib/item-quality";
+import { NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
 
-interface Props {
-  profession: ProfessionDetail;
+const METRICS = [["cost", "Cost"], ["output", "Sells for"], ["profit", "Profit"], ["margin", "Margin"]] as const;
+type Metric = (typeof METRICS)[number][0];
+const SCENARIO_TIPS: Record<string, string> = {
+  "rank:1:1": "Rank 1 materials, rank 1 result.",
+  "rank:2:2": "Rank 2 materials, rank 2 result.",
+  "rank:1:2": "Rank 1 materials raised to a rank 2 result with concentration.",
+};
+const COLUMN_COUNT = 1 + NORMAL_SCENARIOS.length * METRICS.length + 4;
+
+function metric(scenario: RankScenario | null | undefined, key: Metric): number | null {
+  if (!scenario) return null;
+  if (key === "cost") return scenario.cost.totalCost;
+  if (key === "output") return scenario.outputTotalPrice;
+  const profit = netProfit(scenario.outputTotalPrice, scenario.cost.totalCost);
+  return key === "profit" ? profit : profit === null || !scenario.cost.totalCost ? null : profit / scenario.cost.totalCost;
 }
 
-export default function ProfessionClient({ profession }: Props) {
+/** Highest profit of any scenario: what the recipe can do at its best. */
+function bestProfit(recipe: ProfessionRecipeCost): number | null {
+  const profits = recipe.scenarios.flatMap((scenario) => metric(scenario, "profit") ?? []);
+  return profits.length ? Math.max(...profits) : null;
+}
+
+export default function ProfessionClient({ profession }: { profession: ProfessionDetail }) {
   const valuation = useProfessionValuation(profession.id);
-  const recipeCosts = valuation.data ?? [];
   const params = useSearchParams();
   const query = (params.get("q") ?? "").slice(0, 160);
   const scenarioKey = NORMAL_SCENARIOS.find((entry) => entry.scenarioKey === params.get("scenario"))?.scenarioKey ?? "rank:1:1";
-  const sort = ["profit", "cost", "name"].includes(params.get("sort") ?? "") ? params.get("sort")! : "category";
+  const requested = params.get("sort") ?? "";
+  const sortKey = ["category", "name", ...METRICS.map(([key]) => key as string)].includes(requested) ? requested : "best";
+  const direction = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : sortKey === "name" || sortKey === "cost" ? "asc" : "desc";
   const positiveOnly = params.get("positive") === "1";
+  const byCategory = sortKey === "category";
   const returnTo = `/professions/${profession.id}${params.size ? `?${params.toString()}` : ""}`;
   const recipeHref = (id: number) => `/recipes/${id}?from=${encodeURIComponent(returnTo)}`;
-  function changeFilter(key: string, value: string) {
+  function change(values: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
-    if (value) next.set(key, value); else next.delete(key);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value); else next.delete(key);
+    }
     window.history.replaceState(null, "", `/professions/${profession.id}${next.size ? `?${next}` : ""}`);
   }
 
-  const categoryMap = new Map(profession.categories.map((category) => [category.id, category]));
-  const rows = recipeCosts.map((recipe) => {
-    const projection = projectRecipeSummary(recipe);
-    const choice = projection.kind === "salvage"
-      ? [...projection.scenarios].sort((a, b) => (a.scenario?.cost.totalCost ?? Infinity) - (b.scenario?.cost.totalCost ?? Infinity))[0]
-      : projection.scenarios.find((entry) => entry.scenarioKey === scenarioKey);
-    return { recipe, choice, category: categoryMap.get(recipe.categoryId ?? 0)?.name ?? "Other" };
-  }).filter(({ recipe, category, choice }) => `${recipe.recipeName} ${category}`.toLowerCase().includes(query.trim().toLowerCase())
-    && (!positiveOnly || (choice?.scenario?.profit ?? 0) > 0));
-  rows.sort((a, b) => {
-    const left = sort === "profit" ? a.choice?.scenario?.profit : a.choice?.scenario?.cost.totalCost;
-    const right = sort === "profit" ? b.choice?.scenario?.profit : b.choice?.scenario?.cost.totalCost;
-    if (sort === "profit" || sort === "cost") {
-      if (left == null && right != null) return 1;
-      if (left != null && right == null) return -1;
-      if (left != null && right != null && left !== right) return sort === "profit" ? right - left : left - right;
-    }
-    return (sort === "category" ? a.category.localeCompare(b.category) : 0) || a.recipe.recipeName.localeCompare(b.recipe.recipeName) || a.recipe.recipeId - b.recipe.recipeId;
-  });
+  const categories = new Map(profession.categories.map((category) => [category.id, category.name]));
+  const categoryOf = (recipe: ProfessionRecipeCost) => categories.get(recipe.categoryId ?? 0) ?? "Other";
+  const matching = (valuation.data ?? []).filter((recipe) => `${recipe.recipeName} ${categoryOf(recipe)}`.toLowerCase().includes(query.trim().toLowerCase())
+    && (!positiveOnly || (bestProfit(recipe) ?? 0) > 0));
+  const byName = [...matching].sort((a, b) => a.recipeName.localeCompare(b.recipeName) || a.recipeId - b.recipeId);
+  const order: SortState = byCategory ? { key: sortKey, direction: "asc" } : { key: sortKey, direction };
+  const rows = sortRows(byName, order, (recipe, key) => key === "category" ? categoryOf(recipe) : key === "name" ? recipe.recipeName
+    : key === "best" ? bestProfit(recipe) : metric(recipe.scenarios.find((entry) => entry.scenarioKey === scenarioKey), key as Metric));
 
-  const recipesByCategory = new Map<number | null, ProfessionRecipeCost[]>();
-  for (const { recipe } of rows) {
-    const key = sort === "category" ? recipe.categoryId : null;
-    let arr = recipesByCategory.get(key);
-    if (!arr) {
-      arr = [];
-      recipesByCategory.set(key, arr);
-    }
-    arr.push(recipe);
+  function sortButton(label: string, key: string, scenario?: string) {
+    const active = sortKey === key && (scenario === undefined || scenario === scenarioKey);
+    const first = key === "name" || key === "cost" ? "asc" : "desc";
+    const next = active ? direction === "asc" ? "desc" : "asc" : first;
+    return { active, node: <button type="button" className="sort-button" onClick={() => change({ sort: key, scenario: scenario ?? null, dir: next === first ? null : next })}>{label}
+      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className={active ? "" : "opacity-0"}><path d={active && direction === "asc" ? "M4 1 7.5 7h-7z" : "M4 7 .5 1h7z"} fill="currentColor" /></svg></button> };
   }
+  const sorted = (active: boolean) => active ? direction === "asc" ? "ascending" as const : "descending" as const : undefined;
+  const nameSort = sortButton("Recipe", "name");
 
-  return (
-    <div>
-      <div className="mb-6">
-        <Link href="/professions" className="text-sm text-muted hover:text-accent transition-colors">
-          &larr; Professions
-        </Link>
-        <div className="mt-2">
-          <div>
-            <h1 className="text-2xl font-bold">{profession.name}</h1>
-            {valuation.data && <p className="text-sm text-muted">{recipeCosts.length} recipes</p>}
-            <p className="mt-2 text-sm leading-6 text-muted">Compare every scenario side by side. Values are per craft; gross profit excludes auction fees and profession-stat procs.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="mb-6 border-y border-border py-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-sm text-muted">Search recipes
-            <input value={query} maxLength={160} onChange={(event) => changeFilter("q", event.target.value)} placeholder="Recipe or category"
-              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground" />
-          </label>
-          <label className="text-sm text-muted">Sort recipes
-            <select value={sort} onChange={(event) => changeFilter("sort", event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground">
-              <option value="category">Category</option><option value="profit">Highest gross profit</option><option value="cost">Lowest material cost</option><option value="name">Recipe name</option>
-            </select>
-          </label>
-          <fieldset className="min-w-0 text-sm sm:col-span-2 lg:col-span-1">
-            <legend className="text-muted">Sort and filter by</legend>
-            <div className="mt-1 flex flex-wrap gap-x-4">
-              {NORMAL_SCENARIOS.map((entry) => (
-                <label key={entry.scenarioKey} className="flex min-h-11 items-center gap-2">
-                  <input type="radio" name="sort-scenario" value={entry.scenarioKey} checked={scenarioKey === entry.scenarioKey}
-                    onChange={() => changeFilter("scenario", entry.scenarioKey)} className="size-4 accent-accent" />
-                  {entry.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={positiveOnly} onChange={(event) => changeFilter("positive", event.target.checked ? "1" : "")} className="size-4 accent-accent" />Positive gross profit only</label>
-          <button type="button" className="min-h-11 text-accent hover:underline" onClick={() => window.history.replaceState(null, "", `/professions/${profession.id}`)}>Reset filters</button>
-          <Link href="/craft-plan" className="inline-flex min-h-11 items-center text-accent hover:underline sm:ml-auto">View craft plan →</Link>
-        </div>
-        <p className="mt-2 text-sm text-muted">The selected scenario controls cost/profit sorting and the profit filter. All scenarios stay visible. Salvage recipes use their lowest-cost input.</p>
-      </div>
-
-      <div className="mb-4 text-sm text-muted">
-        {valuation.status === "selection-required" ? "Select a realm to value recipes." : null}
-        {valuation.status === "loading" ? "Loading recipe prices..." : null}
-        {valuation.status === "error" || valuation.status === "refresh-error" ? (
-          <div role="alert">
-            <p>{valuation.status === "refresh-error" ? "Couldn’t refresh recipe prices. Showing the last loaded prices." : "Couldn’t load recipe prices."}</p>
-            <button type="button" className="mt-2 min-h-11 rounded-lg border border-border px-4 text-accent" onClick={valuation.retry}>Retry prices</button>
-          </div>
-        ) : null}
-      </div>
-
-      {valuation.data && <p role="status" className="mb-4 text-sm text-muted">Showing {rows.length} of {recipeCosts.length} recipes</p>}
-      {valuation.data && rows.length === 0 && <p className="my-8 text-muted">No recipes match these filters.</p>}
-
-      {[...recipesByCategory.entries()].map(([categoryId, recipes]) => {
-        const category = categoryId ? categoryMap.get(categoryId) : null;
-        const title = sort === "category" ? category?.name ?? "Other" : "Scenario comparison";
-        return (
-          <section key={categoryId ?? "uncategorized"} className="mb-8">
-            <h2 className="text-lg font-semibold text-muted">{title}</h2>
-            <p className="my-2 text-xs text-muted lg:hidden">Scroll to compare all scenarios, or open a recipe for details.</p>
-            <div className="overflow-x-auto" role="region" aria-label={`${title} recipe prices`} tabIndex={0}>
-              <RecipeTable recipes={recipes} recipeHref={recipeHref} title={title} />
-            </div>
-          </section>
-        );
-      })}
+  return <section className="panel fill-column">
+    <div className="panel-head">
+      <h1 className="font-title mr-2 flex items-center gap-2 text-lg leading-none"><ItemIcon icon={professionIcon(profession.name)} />{profession.name}</h1>
+      <input type="text" aria-label="Search recipes" value={query} maxLength={160} onChange={(event) => change({ q: event.target.value })} placeholder="Recipe or category" className="control w-56" />
+      <Segmented label="Order" options={[["best", "Best profit first"], ["category", "By category"]]} value={sortKey} onChange={(next) => change({ sort: next === "best" ? null : next, scenario: null, dir: null })} />
+      <label className="flex min-h-8 items-center gap-2 text-[13px] pointer-coarse:min-h-11"><input type="checkbox" checked={positiveOnly} onChange={(event) => change({ positive: event.target.checked ? "1" : null })} className="size-4 accent-accent" />Only profitable</label>
+      {valuation.data && <p role="status" className="ml-auto text-xs text-muted">{rows.length === valuation.data.length ? `${rows.length} recipes` : `${rows.length} of ${valuation.data.length} recipes`}</p>}
     </div>
-  );
-}
-
-function RecipeTable({ recipes, recipeHref, title }: { recipes: ProfessionRecipeCost[]; recipeHref(id: number): string; title: string }) {
-  const scenarioColSpan = 3;
-  const metricColumnCount = 9;
-  const recipeColumnWidth = "22%";
-  const metricColumnWidth = `${(100 - 22) / metricColumnCount}%`;
-
-  return (
-    <table className="w-full min-w-[980px] text-sm border-collapse tabular-nums">
-      <caption className="sr-only">{title} — scenario prices per craft</caption>
-      <colgroup>
-        <col style={{ width: recipeColumnWidth }} />
-      </colgroup>
-      {NORMAL_SCENARIOS.map(({ scenarioKey }) => (
-        <colgroup key={scenarioKey}>
-          {Array.from({ length: scenarioColSpan }).map((_, index) => (
-            <col key={index} style={{ width: metricColumnWidth }} />
-          ))}
-        </colgroup>
-      ))}
-      <thead>
-        <tr className="border-b border-border text-left text-muted">
-          <th scope="col" rowSpan={2} className="py-2 pr-4 font-medium align-bottom">
-            Recipe
-          </th>
-          <th scope="colgroup" colSpan={scenarioColSpan} className="py-2 pr-4 pl-4 font-medium border-l border-border/60 text-center">
-            Pure R1
-          </th>
-          <th scope="colgroup" colSpan={scenarioColSpan} className="py-2 pr-4 pl-4 font-medium border-l border-border/60 text-center">
-            Pure R2
-          </th>
-          <th scope="colgroup" colSpan={scenarioColSpan} className="py-2 pr-4 pl-4 font-medium border-l border-border/60 text-center">
-            Conc R1→R2
-          </th>
-        </tr>
-        <tr className="border-b border-border text-left text-muted">
-          <th scope="col" className="py-2 pr-4 pl-4 font-medium text-right border-l border-border/60">Cost</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Output</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Gross Profit</th>
-          <th scope="col" className="py-2 pr-4 pl-4 font-medium text-right border-l border-border/60">Cost</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Output</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Gross Profit</th>
-          <th scope="col" className="py-2 pr-4 pl-4 font-medium text-right border-l border-border/60">Cost</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Output</th>
-          <th scope="col" className="py-2 pr-4 font-medium text-right">Gross Profit</th>
-        </tr>
-      </thead>
-      <tbody>
-        {recipes.map((recipe) => {
-          const projection = projectRecipeSummary(recipe);
-          if (projection.kind === "salvage") {
-            return (
-              <tr key={recipe.recipeId} className="border-b border-border/50 align-top">
-                <th scope="row" className="pr-4 text-left font-normal">
-                  <WowheadLink href={recipeHref(recipe.recipeId)} type="spell" id={recipe.recipeId} className="inline-flex min-h-11 items-center text-accent hover:underline">
-                    {recipe.recipeName}
-                  </WowheadLink>
-                </th>
-                <td colSpan={9} className="py-3 pl-4 border-l border-border/60">
-                  <p className="mb-2 text-xs text-muted">Gross profit by salvage input</p>
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {projection.scenarios.map(({ scenarioKey, label, scenario }) => (
-                      <div key={scenarioKey} className="flex justify-between gap-4">
-                        <span className="text-muted">{label}</span>
-                        <span className="whitespace-nowrap"><ProfitCell value={scenario?.profit ?? null} /></span>
-                      </div>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            );
-          }
-          const [s1, s2, s3] = projection.scenarios.map((entry) => entry.scenario);
-
-          return (
-            <tr key={recipe.recipeId} className="border-b border-border/50 hover:bg-card-hover transition-colors [&_td]:whitespace-nowrap">
-              <th scope="row" className="pr-4 text-left font-normal">
-                <WowheadLink href={recipeHref(recipe.recipeId)} type="spell" id={recipe.recipeId} className="inline-flex min-h-11 items-center text-accent hover:underline">
-                  {recipe.recipeName}
-                </WowheadLink>
-                {s1 && s1.outputQuantity > 1 && <span className="text-muted ml-1">×{s1.outputQuantity}</span>}
-              </th>
-              <td className="py-2 pr-4 pl-4 text-right border-l border-border/60">{s1 ? formatMaybePrice(s1.cost.totalCost) : "—"}</td>
-              <td className="py-2 pr-4 text-right">{s1?.outputTotalPrice != null ? formatPrice(s1.outputTotalPrice) : "—"}</td>
-              <td className="py-2 pr-4 text-right">
-                <ProfitCell value={s1?.profit ?? null} />
-              </td>
-              <td className="py-2 pr-4 pl-4 text-right border-l border-border/60">{s2 ? formatMaybePrice(s2.cost.totalCost) : "—"}</td>
-              <td className="py-2 pr-4 text-right">{s2?.outputTotalPrice != null ? formatPrice(s2.outputTotalPrice) : "—"}</td>
-              <td className="py-2 pr-4 text-right">
-                <ProfitCell value={s2?.profit ?? null} />
-              </td>
-              <td className="py-2 pr-4 pl-4 text-right border-l border-border/60">{s3 ? formatMaybePrice(s3.cost.totalCost) : "—"}</td>
-              <td className="py-2 pr-4 text-right">{s3?.outputTotalPrice != null ? formatPrice(s3.outputTotalPrice) : "—"}</td>
-              <td className="py-2 pr-4 text-right">
-                <ProfitCell value={s3?.profit ?? null} />
-              </td>
+    {valuation.status === "refresh-error" && <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-1.5 text-negative">
+      Prices did not refresh. These are the last ones loaded. <button type="button" className="button" onClick={valuation.retry}>Retry prices</button>
+    </div>}
+    {valuation.status === "selection-required" ? <Notice>Pick your realm at the top to value recipes.</Notice>
+      : valuation.status === "loading" ? <Notice>Loading recipe prices…</Notice>
+      : valuation.status === "error" ? <Notice alert><p>Recipe prices did not load.</p><button type="button" className="button mt-3" onClick={valuation.retry}>Retry prices</button></Notice>
+      : rows.length === 0 ? <Notice><p>No recipes match these filters.</p><button type="button" className="button mt-3" onClick={() => window.history.replaceState(null, "", `/professions/${profession.id}`)}>Reset filters</button></Notice>
+      : <div className="scroll-area" role="region" aria-label={`${profession.name} recipe prices`} tabIndex={0}>
+        <div className="row-clip min-w-[1400px]"><table className="grid-table [&_td]:px-2 [&_thead_th]:sticky [&_thead_th]:z-2 [&_thead_th]:px-2">
+          <thead>
+            <tr>
+              <th scope="col" rowSpan={2} aria-sort={sorted(nameSort.active)} className="top-0 left-0 z-3! w-72 align-bottom max-sm:w-44">{nameSort.node}</th>
+              {NORMAL_SCENARIOS.map((entry) => <th key={entry.scenarioKey} scope="colgroup" colSpan={METRICS.length} className="top-0 border-l border-border text-center text-foreground"><Hint tip={SCENARIO_TIPS[entry.scenarioKey]}><RankedText>{entry.label}</RankedText></Hint></th>)}
+              <th scope="colgroup" colSpan={4} className="top-0 border-l border-border text-center text-foreground">Demand</th>
             </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
+            <tr>
+              {NORMAL_SCENARIOS.map((entry) => METRICS.map(([key, label], index) => {
+                const { active, node } = sortButton(label, key, entry.scenarioKey);
+                return <th key={`${entry.scenarioKey}:${key}`} scope="col" aria-sort={sorted(active)} className={`num top-[30px] ${index === 0 ? "border-l border-border" : ""}`}>{node}</th>;
+              }))}
+              <th scope="col" className="num top-[30px] border-l border-border"><Hint title="Usual" tip="Median daily price of the last 14 days for what one craft makes.">Usual</Hint></th>
+              <th scope="col" className="num top-[30px]">Week</th>
+              <th scope="col" className="num top-[30px]"><Hint title="Gone a day" tip="Units that leave the auction house in a day. Most are sold, some are cancelled or expire.">Gone a day</Hint></th>
+              <th scope="col" className="top-[30px]">30 days</th>
+            </tr>
+          </thead>
+          <tbody>{rows.map((recipe, index) => {
+            const category = categoryOf(recipe);
+            return <Fragment key={recipe.recipeId}>
+              {byCategory && (index === 0 || categoryOf(rows[index - 1]) !== category) && <tr className="bg-raised"><th scope="rowgroup" colSpan={COLUMN_COUNT} className="text-accent">{category}</th></tr>}
+              <RecipeRow recipe={recipe} href={recipeHref(recipe.recipeId)} fallbackIcon={professionIcon(profession.name)} />
+            </Fragment>;
+          })}</tbody>
+        </table></div>
+      </div>}
+    <div className="flex flex-wrap gap-x-4 border-t border-border px-3 py-1 text-xs text-muted">
+      <span>Prices are for one craft. Profit is after materials and the 5% auction cut, without bonus crafts or saved materials.</span>
+      <Link href="/craft-plan" className="ml-auto text-accent hover:underline">Craft plan</Link>
+    </div>
+  </section>;
 }
 
-function formatMaybePrice(value: number | null): string {
-  return value === null ? "—" : formatPrice(value);
+function RecipeRow({ recipe, href, fallbackIcon }: { recipe: ProfessionRecipeCost; href: string; fallbackIcon: string }) {
+  const projection = projectRecipeSummary(recipe);
+  const outputs = projection.scenarios.flatMap(({ scenario }) => scenario ?? []);
+  // Icon, demand and trend come from the best rank the recipe makes.
+  const top = [...outputs].sort((a, b) => b.outputRank - a.outputRank);
+  const market = top.find((scenario) => scenario.outputMarket)?.outputMarket;
+  const product = top.find((scenario) => scenario.outputIcon) ?? top[0];
+  const quantity = product?.outputQuantity ?? 1;
+  const name = <th scope="row" className="sticky left-0 z-1 max-w-72 bg-card max-sm:max-w-44">
+    <span className="flex items-center gap-2"><ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} fallback={fallbackIcon} />
+      <WowheadLink href={href} type="spell" id={recipe.recipeId} className={`row-link min-w-0 truncate ${getItemQualityClass(product?.outputItemQuality)}`}>{recipe.recipeName}</WowheadLink>
+      {quantity > 1 && <span className="text-xs text-muted">×{quantity}</span>}</span>
+  </th>;
+  if (projection.kind === "salvage") return <tr>{name}<td colSpan={COLUMN_COUNT - 1} className="border-l border-border/60">
+    <span className="flex flex-wrap gap-x-6 whitespace-normal py-1"><span className="text-muted">Profit by input</span>
+      {projection.scenarios.map((entry) => <span key={entry.scenarioKey} className="whitespace-nowrap"><span className="text-muted">{entry.label}</span> <span><Money value={metric(entry.scenario, "profit")} signed /></span></span>)}
+    </span></td></tr>;
+  const profits = projection.scenarios.map(({ scenario }) => metric(scenario, "profit"));
+  const best = Math.max(...profits.map((profit) => profit ?? -Infinity));
+  return <tr>
+    {name}
+    {projection.scenarios.map(({ scenarioKey, scenario }, index) => {
+      const margin = metric(scenario, "margin");
+      const winner = profits[index] === best && best > 0 && profits.filter((profit) => profit !== null).length > 1;
+      return <Fragment key={scenarioKey}>
+        <Cell className="border-l border-border/60"><Money value={metric(scenario, "cost")} /></Cell>
+        <Cell><Money value={metric(scenario, "output")} /></Cell>
+        <Cell className={`font-medium ${winner ? "bg-positive/10" : ""}`}><Money value={profits[index]} signed /></Cell>
+        <Cell className="text-muted">{margin === null ? "–" : `${Math.round(margin * 100).toLocaleString("en-GB").replace("-", "−")}%`}</Cell>
+      </Fragment>;
+    })}
+    <Cell className="border-l border-border/60"><Money value={market?.typical == null ? null : market.typical * quantity} /></Cell>
+    <Cell><Change value={market?.change7d} /></Cell>
+    <Cell>{market?.movedPerDay == null ? <span className="text-muted">–</span> : Math.round(market.movedPerDay).toLocaleString("en-GB")}</Cell>
+    <td>{market && <Sparkline values={market.spark} />}</td>
+  </tr>;
 }
 
-function ProfitCell({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-muted">—</span>;
-  const color = value >= 0 ? "text-positive" : "text-negative";
-  return <span className={color}>{formatPrice(value)}</span>;
+function Cell({ className = "", children }: { className?: string; children: ReactNode }) {
+  return <td className={`num ${className}`}>{children}</td>;
 }

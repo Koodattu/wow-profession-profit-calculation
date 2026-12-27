@@ -4,17 +4,20 @@ A fast, compact EU Retail auction-house tracker with profession cost calculation
 
 ## Features
 
+- **Front Page** — Biggest risers and fallers, items below or above their usual price, best crafts, shrinking supply, busy days and your watchlist on one screen
 - **Market Browser** — Combine expansion, category, subcategory, slot, rarity, crafting rank/use, profession, price, quantity and availability filters across the full catalog; sort results and return to a bookmarked search
 - **Price Tracking** — Focused price and supply timelines, shareable range/realm links, paged observations and complete CSV exports; hourly history, quantity-weighted daily rollups, and verified compressed archives
-- **Crafting Cost Calculator** — Calculate reagent costs and gross profit estimates across supported reagent/output rank scenarios
-- **Realm Arbitrage** — Find the best realms to buy and sell non-commodity items
-- **Recipe Finder** — Compare all crafting scenarios side by side, search Midnight recipes by name or category, and sort by cost or gross profit; filters survive a trip to recipe details
+- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, and price gaps between realms for gear, pets and recipes
+- **Timing** — When gold and goods change hands, by hour and weekday, for each market
+- **Watchlist** — Star items, set a target price and see when it is reached; saved in the browser
+- **Best Crafts** — Recipes across all professions ranked by profit and how much of the product sells
+- **Recipe Finder** — Compare all crafting scenarios side by side, search Midnight recipes by name or category, and sort by any column; filters survive a trip to recipe details
 - **Craft Plan** — Save recipe scenarios and craft counts in your browser, adjust quantities, and copy one combined shopping list with exact reagent IDs
 
 Craft plans use fresh quotes for the selected connected realm and EU commodities.
 They support up to 50 recipe choices and 10,000 crafts per choice. Estimates use
-minimum output quantities and exclude auction fees, concentration costs and
-profession-stat procs. Owned inventory is not deducted. Missing prices remain
+minimum output quantities, deduct the 5% auction cut from profit, and exclude
+concentration costs and profession-stat procs. Owned inventory is not deducted. Missing prices remain
 unavailable; incomplete material requirements prevent copying a partial list.
 There is no account or cross-device sync, and clearing browser storage removes
 saved plans. See [backend/README.md](backend/README.md) for a local synthetic-data

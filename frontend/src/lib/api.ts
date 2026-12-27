@@ -25,11 +25,143 @@ export interface ProfessionDetail extends Profession {
   categories: RecipeCategory[];
 }
 
+/** Statistics from recorded history. Changes are fractions: 0.12 is +12%. */
+export interface ItemStats {
+  itemId: number;
+  market: "commodity" | "realm";
+  price: number;
+  quantity: number;
+  numAuctions: number;
+  typical: number | null;
+  typical30: number | null;
+  change1d: number | null;
+  change7d: number | null;
+  change30d: number | null;
+  change90d: number | null;
+  deviation: number | null;
+  low30: number | null;
+  high30: number | null;
+  supplyChange: number | null;
+  movedPerDay: number | null;
+  turnover: number | null;
+  steady: boolean;
+  spark: (number | null)[];
+}
+
+export interface ItemSummary {
+  id: number;
+  name: string;
+  itemQuality: number | null;
+  qualityRank: number | null;
+  icon: string | null;
+}
+
+export interface MarketRow { item: ItemSummary; stats: ItemStats }
+export type MoverPeriod = "day" | "week" | "month" | "quarter";
+
+export interface DipRow extends MarketRow {
+  buyPrice: number;
+  sellPrice: number;
+  units: number;
+  profitPerUnit: number;
+  roi: number;
+  profit: number;
+  rate: number | null;
+}
+
+export interface SpikeRow extends MarketRow { deviation: number; rate: number | null }
+
+export interface Sector {
+  id: string;
+  name: string;
+  items: number;
+  turnover: number;
+  change1d: number | null;
+  change7d: number | null;
+  change30d: number | null;
+  spark: (number | null)[];
+}
+
+export interface MarketOverview {
+  observedAt: string | null;
+  sectors: Sector[];
+  movers: Record<MoverPeriod, { up: MarketRow[]; down: MarketRow[] }> | null;
+  dips: DipRow[];
+  spikes: SpikeRow[];
+  shortages: MarketRow[];
+}
+
+export interface WeekdayEffect { value: number; consistent: boolean }
+export interface MarketTiming {
+  days: number;
+  /** 168 hours from Monday 00:00 server time. */
+  hours: (number | null)[] | null;
+  weekdays: Array<{ id: string; name: string; traded: (WeekdayEffect | null)[]; price: (WeekdayEffect | null)[] }>;
+}
+
+export interface TrackRecord { from: number; to: number; cases: number; rate: number; normalRate: number }
+export interface CommodityFlips { dips: DipRow[]; spikes: SpikeRow[]; record: { dips: TrackRecord[]; spikes: TrackRecord[] } | null }
+
+export type FlipDirection = "to" | "from";
+export interface RealmFlip {
+  item: ItemSummary;
+  variantId: number;
+  realms: number;
+  buyRealmId: number;
+  buyPrice: number;
+  sellRealmId: number | null;
+  sellPrice: number;
+  competing: number | null;
+  profit: number;
+  roi: number;
+  itemLevel: number | null;
+  pet: PetVersion | null;
+}
+
+export interface CraftOpportunity {
+  item: ItemSummary;
+  recipeId: number;
+  recipeName: string;
+  professionId: number;
+  professionName: string;
+  outputQuantity: number;
+  reagentRank: number;
+  outputRank: number;
+  hasRanks: boolean;
+  cost: number;
+  revenue: number;
+  netProfit: number;
+  margin: number;
+  usualProfit: number | null;
+  dependable: number;
+  soldPerDay: number | null;
+  potential: number | null;
+}
+
+export interface RecipeLink {
+  recipeId: number;
+  recipeName: string;
+  professionName: string;
+  itemQuality: number | null;
+  icon: string | null;
+}
+
+export interface ItemInsights {
+  stats: ItemStats | null;
+  reversion: TrackRecord | null;
+  vendorSell: number | null;
+  ranks: Array<ItemSummary & { price: number | null }>;
+  craftedBy: RecipeLink[];
+  usedIn: RecipeLink[];
+}
+
 export interface ReagentCost {
+  icon?: string | null;
   slotIndex: number;
   itemId: number;
   itemName: string;
   itemQuality: number | null;
+  qualityRank?: number | null;
   quantity: number;
   unitPrice: number | null;
   totalPrice: number | null;
@@ -54,6 +186,8 @@ export interface RankScenario {
   outputVariantCount?: number;
   outputTotalPrice: number | null;
   profit: number | null;
+  outputIcon?: string | null;
+  outputMarket?: Pick<ItemStats, "typical" | "change7d" | "movedPerDay" | "spark"> | null;
   isSalvage?: boolean;
   inputItemId?: number;
 }
@@ -96,6 +230,7 @@ export interface RecipeHistoryResponse {
 export interface Item {
   id: number;
   name: string;
+  icon?: string | null;
   itemQuality: number | null;
   qualityRank: number | null;
   isReagent: boolean;
@@ -121,6 +256,8 @@ export interface PricePoint {
 export interface ItemWithPrice {
   id: number;
   name: string;
+  icon?: string | null;
+  stats?: ItemStats | null;
   itemQuality: number | null;
   qualityRank: number | null;
   isReagent: boolean;
@@ -153,6 +290,8 @@ export interface ItemFilters {
   minQuantity?: number;
   maxQuantity?: number;
   sort?: string;
+  /** "true" keeps items that trade often enough for their changes to mean something. */
+  traded?: string;
 }
 
 export interface ItemFilterOptions {
@@ -179,37 +318,15 @@ export interface ItemListResponse {
 }
 
 export interface SearchResult {
-  items: Item[];
+  items: Array<ItemSummary & { price: number | null }>;
   recipes: {
     id: number;
     name: string;
+    icon: string | null;
     professionId: number;
     professionName: string;
   }[];
 }
-
-export interface FlippingOpportunity {
-  itemId: number;
-  itemName: string;
-  itemQuality: number | null;
-  qualityRank: number | null;
-  categoryId: number | null;
-  categoryName: string | null;
-  professionName: string | null;
-  regionAvgPrice: number;
-  cheapestRealm: { realmId: number; realmName: string; minBuyout: number };
-  mostExpensiveRealm: { realmId: number; realmName: string; minBuyout: number };
-  spread: number;
-  spreadPercent: number;
-  realmCount: number;
-}
-
-export interface FlippingCategory {
-  categoryId: number | null;
-  categoryName: string | null;
-}
-
-export type FlippingSortBy = "spread" | "regionAvgPrice";
 
 export interface RealmPrice {
   realm_id: number;
@@ -221,11 +338,14 @@ export interface RealmPrice {
   observed_at: string;
 }
 
+export interface PetVersion { name: string; icon: string; level: number | null; quality: number | null }
+
 export interface GearVariant {
   key: string;
   context: number | null;
   bonusLists: number[];
   modifiers: { type: number; value: number }[];
+  pet: PetVersion | null;
   itemLevel: number | null;
   upgrade: { group: number; level: number; max: number; name?: string; fullName?: string; seasonId?: number } | null;
   tags: string[];
@@ -282,6 +402,7 @@ export interface MarketSummary {
   realmOldestObservedAt: string | null;
   realmNewestObservedAt: string | null;
   connectedRealmCount: number;
+  tokenPrice: number | null;
   selectedRealm: { id: number; name: string } | null;
 }
 
@@ -389,30 +510,6 @@ export function fetchSearch(q: string, region = "eu"): Promise<SearchResult> {
   return apiFetch(`/api/search${qs({ q, region })}`);
 }
 
-export function fetchFlippingOpportunities(
-  region = "eu",
-  minSpread?: number,
-  limit?: number,
-  categoryName?: string,
-  sortBy: FlippingSortBy = "spread",
-  uncategorized?: boolean,
-): Promise<FlippingOpportunity[]> {
-  return apiFetch(
-    `/api/flipping/opportunities${qs({
-      region,
-      minSpread: minSpread?.toString(),
-      limit: limit?.toString(),
-      categoryName,
-      sortBy,
-      uncategorized: uncategorized ? "true" : undefined,
-    })}`,
-  );
-}
-
-export function fetchFlippingCategories(region = "eu"): Promise<FlippingCategory[]> {
-  return apiFetch(`/api/flipping/categories${qs({ region })}`);
-}
-
 export function fetchItemRealmPrices(itemId: number, region = "eu", range = "24h"): Promise<RealmPrice[]> {
   return apiFetch(`/api/items/${itemId}/realm-prices${qs({ region, range })}`);
 }
@@ -421,18 +518,43 @@ export function fetchRealms(region = "eu"): Promise<ConnectedRealmGroup[]> {
   return apiFetch(`/api/realms${qs({ region })}`);
 }
 
-export function fetchMarketSummary(region = "eu", connectedRealmId?: number): Promise<MarketSummary> {
-  return apiFetch(`/api/market/summary${qs({ region, connectedRealmId: connectedRealmId?.toString() })}`);
+export function fetchMarketSummary(): Promise<MarketSummary> {
+  return apiFetch("/api/market/summary");
+}
+
+export function fetchMarketOverview(): Promise<MarketOverview> {
+  return apiFetch("/api/market/overview");
+}
+
+export function fetchMarketTiming(sector: string): Promise<MarketTiming> {
+  return apiFetch(`/api/market/timing${qs({ sector })}`);
+}
+
+export function fetchCommodityFlips(): Promise<CommodityFlips> {
+  return apiFetch("/api/market/dips");
+}
+
+export function fetchRealmFlips(connectedRealmId: number, direction: FlipDirection, kind?: string, budget?: number): Promise<RealmFlip[]> {
+  return apiFetch(`/api/market/realm-flips${qs({ connectedRealmId: String(connectedRealmId), direction, kind, budget: budget?.toString() })}`);
+}
+
+export function fetchBestCrafts(connectedRealmId: number): Promise<CraftOpportunity[]> {
+  return apiFetch(`/api/crafting/best${qs({ connectedRealmId: String(connectedRealmId) })}`);
+}
+
+export function fetchItemInsights(id: number): Promise<ItemInsights> {
+  return apiFetch(`/api/items/${id}/insights`);
+}
+
+/** Watched items with their current prices. */
+export function fetchItemsById(ids: number[], connectedRealmId?: number): Promise<ItemListResponse> {
+  return apiFetch(`/api/items${qs({ ids: ids.join(","), limit: "200", connectedRealmId: connectedRealmId?.toString() })}`);
 }
 
 // --- Utilities ---
 
-export function formatPrice(copper: number): string {
-  const negative = copper < 0;
-  const abs = Math.abs(copper);
-  const gold = Math.floor(abs / 10000);
-  const silver = Math.floor((abs % 10000) / 100);
-  const groupedGold = gold.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  const str = `${groupedGold}g ${silver}s`;
-  return negative ? `−${str}` : str;
+const AUCTION_CUT = 0.05;
+/** What a sale leaves after materials and the auction house cut. */
+export function netProfit(revenue: number | null | undefined, cost: number | null | undefined): number | null {
+  return revenue == null || cost == null ? null : Math.floor(revenue * (1 - AUCTION_CUT)) - cost;
 }

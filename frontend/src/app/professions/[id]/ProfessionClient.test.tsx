@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { money } from "@/test/money";
 import { selectedRealm } from "@/lib/selected-realm";
 import type { ProfessionDetail, RankScenario } from "@/lib/api";
 import ProfessionClient from "./ProfessionClient";
@@ -14,6 +15,9 @@ vi.mock("next/navigation", async () => {
 
 const profession: ProfessionDetail = { id: 1, name: "Alchemy", expansion: "Midnight",
   categories: [{ id: 10, name: "Potions", professionId: 1, topCategoryId: null, topCategoryName: null }] };
+const NO_DEMAND = ["–", "–", "–", ""];
+/** Sort buttons repeat in every scenario, in the order Pure R1, Pure R2, Conc. */
+const sortBy = (label: string, scenarioIndex: number) => fireEvent.click(screen.getAllByRole("button", { name: label })[scenarioIndex]);
 function scenario(key: string, profit: number | null): RankScenario {
   return { scenarioKey: key, reagentRank: 1, outputRank: 1, cost: { totalCost: 10000, reagents: [] },
     outputItemId: 20, outputItemName: "Potion", outputItemQuality: 1, outputQuantity: 5,
@@ -30,6 +34,7 @@ beforeEach(async () => {
     return Response.json([
       { recipeId: 101, recipeName: "Alpha potion", categoryId: 10, scenarios: [scenario("rank:1:1", 20000), scenario("rank:2:2", -10000), scenario("rank:1:2", 30000)] },
       { recipeId: 102, recipeName: "Beta potion", categoryId: 10, scenarios: [scenario("rank:1:1", 50000), scenario("rank:2:2", 60000)] },
+      { recipeId: 105, recipeName: "Losing potion", categoryId: 10, scenarios: [scenario("rank:1:1", -5000), scenario("rank:2:2", -6000)] },
       { recipeId: 103, recipeName: "Missing potion", categoryId: 10, scenarios: [scenario("rank:1:1", null), scenario("rank:2:2", null)] },
     ]);
   }));
@@ -42,18 +47,18 @@ test.each(["", "?compare=0&scenario=rank%3A2%3A2", "?compare=1"])("shows all sce
   render(<ProfessionClient profession={profession} />);
   const recipe = await screen.findByRole("link", { name: "Alpha potion" });
   const table = screen.getByRole("table");
-  for (const name of ["Pure R1", "Pure R2", "Conc R1→R2"]) {
+  for (const name of ["Pure Rank 1", "Pure Rank 2", "Conc Rank 1→Rank 2"]) {
     expect(within(table).getByRole("columnheader", { name })).toBeVisible();
   }
   const row = recipe.closest("tr")!;
   expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g 0s", "3g 0s", "2g 0s", "1g 0s", "0g 0s", "−1g 0s", "1g 0s", "4g 0s", "3g 0s",
+    "1g", "3g", "+1g 85s", "185%", "1g", "0c", "−1g", "−100%", "1g", "4g", "+2g 80s", "280%", ...NO_DEMAND,
   ]);
   expect(screen.queryByRole("combobox", { name: "Scenario" })).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: "Compare all scenarios" })).not.toBeInTheDocument();
   const missingRow = screen.getByRole("link", { name: "Missing potion" }).closest("tr")!;
   expect(within(missingRow).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g 0s", "—", "—", "1g 0s", "—", "—", "—", "—", "—",
+    "1g", "–", "–", "–", "1g", "–", "–", "–", "–", "–", "–", "–", ...NO_DEMAND,
   ]);
 });
 
@@ -62,22 +67,23 @@ test("search, selected-scenario ranking and positive filtering keep unknown pric
   await screen.findByRole("link", { name: "Alpha potion" });
   fireEvent.change(screen.getByRole("textbox", { name: "Search recipes" }), { target: { value: "potions" } });
   expect(screen.getByRole("link", { name: "Alpha potion" })).toBeVisible(); // category search
-  fireEvent.change(screen.getByRole("combobox", { name: "Sort recipes" }), { target: { value: "profit" } });
-  await waitFor(() => expect(screen.getAllByRole("link").filter((link) => /potion$/.test(link.textContent ?? "")).map((link) => link.textContent)).toEqual(["Beta potion", "Alpha potion", "Missing potion"]));
-  fireEvent.click(screen.getByRole("radio", { name: "Pure R2" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Positive gross profit only" }));
-  expect(screen.queryByRole("link", { name: "Alpha potion" })).toBeNull();
+  sortBy("Profit", 0);
+  await waitFor(() => expect(screen.getAllByRole("link").filter((link) => /potion$/.test(link.textContent ?? "")).map((link) => link.textContent)).toEqual(["Beta potion", "Alpha potion", "Losing potion", "Missing potion"]));
+  sortBy("Profit", 1);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Only profitable" }));
+  expect(screen.getByRole("link", { name: "Alpha potion" })).toBeVisible(); // loses here, but earns in another scenario
+  expect(screen.queryByRole("link", { name: "Losing potion" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Missing potion" })).toBeNull();
   const link = screen.getByRole("link", { name: "Beta potion" });
   expect(within(link.closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g 0s", "6g 0s", "5g 0s", "1g 0s", "7g 0s", "6g 0s", "—", "—", "—",
+    "1g", "6g", "+4g 70s", "470%", "1g", "7g", "+5g 65s", "565%", "–", "–", "–", "–", ...NO_DEMAND,
   ]);
-  expect(screen.getByRole("columnheader", { name: "Conc R1→R2" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Conc Rank 1→Rank 2" })).toBeVisible();
   expect(new URL(link.getAttribute("href")!, window.location.origin).searchParams.get("from")).toBe(`/professions/1${window.location.search}`);
   view.unmount(); render(<ProfessionClient profession={profession} />);
   await screen.findByRole("link", { name: "Beta potion" });
   expect(screen.getByRole("textbox", { name: "Search recipes" })).toHaveValue("potions");
-  expect(screen.getByRole("radio", { name: "Pure R2" })).toBeChecked();
+  expect(screen.getAllByRole("columnheader", { name: "Profit" }).map((header) => header.getAttribute("aria-sort"))).toEqual([null, "descending", null]);
   fireEvent.change(screen.getByRole("textbox", { name: "Search recipes" }), { target: { value: "unmatched" } });
   expect(screen.getByText("No recipes match these filters.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
@@ -94,12 +100,12 @@ test("keeps every salvage input visible when changing the sorting scenario", asy
   ]));
   render(<ProfessionClient profession={profession} />);
   const recipe = await screen.findByRole("link", { name: "Salvage materials" });
-  fireEvent.click(screen.getByRole("radio", { name: "Conc R1→R2" }));
+  sortBy("Profit", 2);
   const row = within(recipe.closest("tr")!);
-  expect(row.getByText("Gross profit by salvage input")).toBeVisible();
-  for (const [label, price] of [["Input 21", "2g 0s"], ["Input 22", "−1g 0s"], ["Input 23", "—"]]) {
+  expect(row.getByText("Profit by input")).toBeVisible();
+  for (const [label, price] of [["Input 21", "+1g 85s"], ["Input 22", "−1g"], ["Input 23", "–"]]) {
     const input = row.getByText(label);
     expect(input).toBeVisible();
-    expect(within(input.parentElement!).getByText(price)).toBeVisible();
+    expect(within(input.parentElement!).getByText(price === "–" ? price : money(price))).toBeVisible();
   }
 });

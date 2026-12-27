@@ -40,23 +40,23 @@ export default function HistoryRecords({ rows, columns, range, filename, context
     ...ordered.map((row) => [...contextKeys.map((key) => context[key]), row.time, ...columns.map((column) => row[column.key])]),
   ].map((row) => row.map(csvCell).join(",")).join("\r\n") : "";
 
-  return <div className="mt-5 border-t border-border pt-2 text-sm">
+  return <div className={open ? "w-full" : ""}>
     <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-      className="min-h-11 text-accent hover:underline">{open ? "Hide" : "View"} observations ({rows.length.toLocaleString()})</button>
+      className="min-h-7 text-accent hover:underline pointer-coarse:min-h-11">{open ? "Hide" : "View"} observations ({rows.length.toLocaleString()})</button>
     {open && <div id={id}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <p>Exact values in the CSV use copper. Blank cells mean unavailable.</p>
+        <p>The CSV uses copper coins. Blank cells mean no data.</p>
         <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${filename}.csv`}
-          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm text-accent hover:bg-card-hover">Download CSV</a>
+          className="button">Download CSV</a>
       </div>
       <div className="max-w-full overflow-x-auto" role="region" aria-label={`${label}, scroll to compare columns`} tabIndex={0}>
-        <table className="w-full text-right text-xs" aria-label={label}>
-          <thead><tr className="border-b border-border text-muted"><th scope="col" className="whitespace-nowrap px-3 py-3 text-left">Time</th>
-            {columns.map((column) => <th key={column.key} scope="col" className="whitespace-nowrap px-3 py-3 font-medium">{column.label}</th>)}
+        <table className="grid-table text-right" aria-label={label}>
+          <thead><tr><th scope="col">Time</th>
+            {columns.map((column) => <th key={column.key} scope="col" className="num">{column.label}</th>)}
           </tr></thead>
-          <tbody>{ordered.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => <tr key={row.time} className="border-b border-border/60">
-            <th scope="row" className="whitespace-nowrap px-3 py-3 text-left font-normal">{formatHistoryTime(row.time, row.resolution === "current" ? "24h" : range)}</th>
-            {columns.map((column) => { const value = row[column.key]; return <td key={column.key} className="whitespace-nowrap px-3 py-3">
+          <tbody>{ordered.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => <tr key={row.time}>
+            <th scope="row">{formatHistoryTime(row.time, row.resolution === "current" ? "24h" : range)}</th>
+            {columns.map((column) => { const value = row[column.key]; return <td key={column.key} className="num">
               {value == null ? <span className="text-muted">Unavailable</span> : column.format ? column.format(value) : typeof value === "number" ? value.toLocaleString() : String(value)}
             </td>; })}
           </tr>)}</tbody>
@@ -64,10 +64,10 @@ export default function HistoryRecords({ rows, columns, range, filename, context
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
         <button type="button" aria-label="Previous observations" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}
-          className="min-h-11 px-3 text-foreground disabled:opacity-40">Previous</button>
+          className="button">Previous</button>
         <span>Page {currentPage + 1} of {pages} · newest first</span>
         <button type="button" aria-label="Next observations" disabled={currentPage + 1 === pages} onClick={() => setPage(currentPage + 1)}
-          className="min-h-11 px-3 text-foreground disabled:opacity-40">Next</button>
+          className="button">Next</button>
       </div>
     </div>}
   </div>;

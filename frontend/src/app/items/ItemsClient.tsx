@@ -2,19 +2,27 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import WowheadLink from "@/app/WowheadLink";
-import { formatPrice, type ItemWithPrice } from "@/lib/api";
-import { getItemQualityClass } from "@/lib/item-quality";
+import ItemTable from "@/components/ItemTable";
+import { Notice } from "@/components/Panel";
+import type { SortState } from "@/components/SortHeader";
 import { useItemBrowser } from "@/features/item-browser";
-import { FILTER_KEYS, readMarketFilters } from "@/lib/market-filters";
 import { useLinkedHistoryRealm } from "@/lib/history-view";
+import { defaultSort, FILTER_KEYS, readMarketFilters } from "@/lib/market-filters";
 import MarketFilters from "./MarketFilters";
-import styles from "./Items.module.css";
 
-const FILTERS = ["all", "commodity", "realm"] as const;
-type Filter = (typeof FILTERS)[number];
-const FILTER_LABELS: Record<Filter, string> = { all: "All", commodity: "Commodities", realm: "Realm items" };
-const PAGE_SIZE = 50;
+type Filter = "all" | "commodity" | "realm";
+const PAGE_SIZE = 100;
+
+// Each view is a sort, and "traded" where a change in a barely traded item would mean nothing.
+const VIEWS: ReadonlyArray<{ label: string; sort: string | null; traded: "true" | null }> = [
+  { label: "Most traded", sort: null, traded: null },
+  { label: "Rising", sort: "week-desc", traded: "true" },
+  { label: "Falling", sort: "week-asc", traded: "true" },
+  { label: "Below usual", sort: "usual-asc", traded: "true" },
+  { label: "Above usual", sort: "usual-desc", traded: "true" },
+  { label: "Running out", sort: "supply-asc", traded: "true" },
+  { label: "Piling up", sort: "supply-desc", traded: "true" },
+];
 
 function writeLocation(changes: Record<string, string | null>, replace = false) {
   const next = new URLSearchParams(window.location.search);
@@ -37,6 +45,8 @@ export default function ItemsClient() {
   const [draft, setDraft] = useState<{ source: string; value: string } | null>(null);
   const search = draft?.source === committedSearch ? draft.value : committedSearch;
   const marketHref = `/items${params.size ? `?${params}` : ""}`;
+  const sort = params.get("sort") ?? defaultSort(filter);
+  const [sortKey, direction] = sort.split("-");
 
   function updateLocation(changes: Record<string, string | null>) {
     const nextType = Object.hasOwn(changes, "type") ? changes.type : filter;
@@ -47,6 +57,7 @@ export default function ItemsClient() {
     setDraft(null);
     updateLocation(Object.fromEntries(FILTER_KEYS.map(key => [key, null])));
   }
+  const setSort = (next: SortState) => updateLocation({ sort: `${next.key}-${next.direction}` });
 
   useEffect(() => {
     if (search.trim() === committedSearch) return;
@@ -59,6 +70,7 @@ export default function ItemsClient() {
   const request = useMemo(
     () => ({
       ...parsed.filters,
+      sort: parsed.filters.sort ?? defaultSort(filter),
       type: filter === "all" ? undefined : filter,
       search: committedSearch || undefined,
       page,
@@ -67,152 +79,49 @@ export default function ItemsClient() {
     [committedSearch, filter, page, parsed.filters],
   );
   const market = useItemBrowser(request, undefined, !parsed.invalid && !linkedRealm.pending && !linkedRealm.invalid);
-  const data = market.data;
-  const loading = market.status === "loading";
+  const { data } = market;
+  const [shown, setShown] = useState(data);
+  if (data && data !== shown) setShown(data);
+  // Keep the previous rows on screen while the next ones load; a flash of nothing loses the reader's place.
+  const rows = data ?? (market.status === "loading" ? shown : null);
+  const usable = !parsed.invalid && !linkedRealm.invalid && !linkedRealm.pending;
 
-  return (
-    <div>
-      <div className="mb-7">
-        <h1 className="text-3xl font-semibold tracking-tight">Market</h1>
-        <p className="mt-2 text-sm text-muted">EU Retail prices and supply{filter !== "commodity" && linkedRealm.realm.status === "ready" ? ` · ${linkedRealm.realm.options.find(option => option.id === linkedRealm.realm.selectedId)?.label ?? "Selected realm"}` : " · Region-wide commodities"}.</p>
-      </div>
-
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">Search items</span>
-          <input
-            type="search"
-            maxLength={100}
-            placeholder="Search by item name or ID"
-            value={search}
-            onChange={(event) => setDraft({ source: committedSearch, value: event.target.value })}
-            className="h-11 w-full rounded-xl border border-border bg-card px-4 text-sm text-foreground outline-none transition-[border-color,background-color] duration-150 ease-out placeholder:text-muted focus:border-accent focus:bg-card-hover"
-          />
-        </label>
-        <div className="flex flex-wrap gap-1 rounded-xl bg-card p-1 shadow-[var(--shadow-surface)] sm:shrink-0" role="group" aria-label="Market type">
-          {FILTERS.map((current) => (
-            <button
-              key={current}
-              type="button"
-              aria-pressed={filter === current}
-              onClick={() => updateLocation({ type: current === "all" ? null : current, page: null })}
-              className={`min-h-11 flex-1 rounded-lg px-3 text-sm transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.96] sm:flex-none ${
-                filter === current ? "bg-foreground text-background" : "text-muted hover:bg-card-hover hover:text-foreground"
-              }`}
-            >
-              {FILTER_LABELS[current]}
-            </button>
-          ))}
+  return <div className="fill-page gap-3 lg:flex-row">
+    <MarketFilters params={new URLSearchParams(query)} search={search} onSearch={(value) => setDraft({ source: committedSearch, value })} onChange={updateLocation} onClear={clearFilters} />
+    <div className="panel fill-column min-w-0">
+      <div className="panel-head">
+        <h1 className="font-title mr-2 text-lg leading-none">Market</h1>
+        <div role="group" aria-label="View" className="segmented">
+          {VIEWS.map((view) => <button key={view.label} type="button" aria-pressed={params.get("sort") === view.sort && params.get("traded") === view.traded}
+            onClick={() => updateLocation({ sort: view.sort, traded: view.traded })}>{view.label}</button>)}
         </div>
+        <p className="ml-auto text-xs text-muted" role="status">{usable && data ? `${data.total.toLocaleString("en-GB")} ${data.total === 1 ? "item" : "items"}` : ""}</p>
+        {usable && data && data.totalPages > 1 && <div className="flex items-center gap-1 text-xs text-muted">
+          <PageButton label="Previous page" path="m10 3-5 5 5 5" disabled={data.page <= 1} onClick={() => updateLocation({ page: String(data.page - 1) })} />
+          <span>{data.page} / {data.totalPages.toLocaleString("en-GB")}</span>
+          <PageButton label="Next page" path="m6 3 5 5-5 5" disabled={data.page >= data.totalPages} onClick={() => updateLocation({ page: String(data.page + 1) })} />
+        </div>}
       </div>
-
-      <MarketFilters params={new URLSearchParams(query)} onChange={updateLocation} onClear={clearFilters} />
-
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted" aria-live="polite" aria-atomic="true">
-        <p>{!parsed.invalid && !linkedRealm.invalid && !linkedRealm.pending && data ? `${data.total.toLocaleString()} matching ${data.total === 1 ? "item" : "items"}` : loading ? "Updating results…" : ""}</p>
-        <p className="text-xs">Prices and stock use EU commodities and your selected realm. Unlisted prices stay unavailable.</p>
-      </div>
-
-      {market.status === "refresh-error" && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 text-sm text-muted" role="alert">
-          <p>Couldn’t refresh the market. Showing the last loaded prices.</p>
-          <button type="button" className="min-h-11 px-2 text-accent underline" onClick={market.retry}>Retry market</button>
-        </div>
-      )}
-
-      {parsed.invalid ? (
-        <StateMessage><p role="alert">Some filters in this link are invalid. Correct them above or clear the filters.</p></StateMessage>
-      ) : linkedRealm.invalid ? (
-        <StateMessage><p role="alert">This link refers to an unavailable realm. Choose a realm above or use your current selection.</p><button type="button" className="mt-3 min-h-11 px-4 text-accent underline" onClick={() => writeLocation({ realm: null, page: null })}>Use selected realm</button></StateMessage>
-      ) : linkedRealm.pending ? (
-        <StateMessage>Loading the linked realm…</StateMessage>
-      ) : market.status === "selection-required" ? (
-        <StateMessage>Select a realm above for local prices, or <button type="button" className="text-accent underline" onClick={() => updateLocation({ type: "commodity", page: null })}>browse EU commodities</button>.</StateMessage>
-      ) : market.status === "error" ? (
-        <StateMessage><p role="alert">Couldn’t load the market. Your filters are saved.</p><button type="button" className="mt-3 min-h-11 rounded-lg border border-border px-4 text-accent" onClick={market.retry}>Retry market</button></StateMessage>
-      ) : loading && !data ? (
-        <StateMessage>Loading market…</StateMessage>
-      ) : !data || data.items.length === 0 ? (
-        <StateMessage><p>No items match these filters.</p><p className="mt-2">Try a wider price range, another category, or remove a filter above.</p></StateMessage>
-      ) : (
-        <>
-          <div className={`surface overflow-hidden transition-opacity duration-150 ease-out ${loading ? "opacity-60" : "opacity-100"}`}>
-            <div className="overflow-x-auto">
-              <table className={`${styles.table} w-full border-collapse text-sm`} aria-label="Market prices">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-[0.1em] text-muted">
-                    <th className="px-4 py-3 font-medium">Item</th>
-                    <th className="px-4 py-3 font-medium">Market</th>
-                    <th className="px-4 py-3 text-right font-medium">Current</th>
-                    <th className="px-4 py-3 text-right font-medium">Available</th>
-                    <th className="px-4 py-3 text-right font-medium">EU realm benchmark</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((item) => (
-                    <ItemRow key={item.id} item={item} marketHref={marketHref} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-            <button
-              type="button"
-              onClick={() => updateLocation({ page: String(Math.max(1, data.page - 1)) })}
-              disabled={data.page <= 1}
-              className="h-11 rounded-lg bg-card px-4 text-sm text-muted shadow-[var(--shadow-surface)] transition-[background-color,color,scale] duration-150 ease-out hover:bg-card-hover hover:text-foreground active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <span className="order-first w-full text-center text-sm tabular-nums text-muted sm:order-none sm:w-auto" role="status">
-              {data.page} / {Math.max(1, data.totalPages)} · {data.total.toLocaleString()} items
-            </span>
-            <button
-              type="button"
-              onClick={() => updateLocation({ page: String(Math.min(data.totalPages, data.page + 1)) })}
-              disabled={data.page >= data.totalPages}
-              className="h-11 rounded-lg bg-card px-4 text-sm text-muted shadow-[var(--shadow-surface)] transition-[background-color,color,scale] duration-150 ease-out hover:bg-card-hover hover:text-foreground active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </>
-      )}
+      {market.status === "refresh-error" && <div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-1.5 text-negative" role="alert">
+        Prices did not refresh. These are the last ones loaded.
+        <button type="button" className="button" onClick={market.retry}>Try again</button>
+      </div>}
+      {parsed.invalid ? <Notice alert><p>This link has filters that do not exist.</p><button type="button" className="button mt-3" onClick={clearFilters}>Show the whole market</button></Notice>
+        : linkedRealm.invalid ? <Notice alert><p>This link points to a realm that is not available.</p><button type="button" className="button mt-3" onClick={() => writeLocation({ realm: null, page: null })}>Use my realm</button></Notice>
+        : market.status === "selection-required" ? <Notice><p>Pick your realm at the top to see its prices.</p><button type="button" className="button mt-3" onClick={() => updateLocation({ type: "commodity" })}>Browse commodities</button></Notice>
+        : market.status === "error" ? <Notice alert retry={market.retry}>The market did not load. Your filters are kept.</Notice>
+        : !rows ? <Notice>Loading market…</Notice>
+        : rows.items.length === 0 ? <Notice><p>Nothing matches these filters.</p><button type="button" className="button mt-3" onClick={clearFilters}>Clear filters</button></Notice>
+        : <div className={`scroll-area ${data ? "" : "opacity-60"}`} role="region" aria-label="Market prices" tabIndex={0} key={`${sort}:${page}`}>
+          <ItemTable items={rows.items} label="Market prices" sort={{ key: sortKey, direction: direction === "asc" ? "asc" : "desc" }} onSort={setSort}
+            href={(item) => `/items/${item.id}?from=${encodeURIComponent(marketHref)}`} />
+        </div>}
     </div>
-  );
+  </div>;
 }
 
-function ItemRow({ item, marketHref }: { item: ItemWithPrice; marketHref: string }) {
-  const quantity = item.latestPrice?.totalQuantity;
-  const isRealm = item.marketType === "realm";
-
-  return (
-    <tr className="border-b border-border/70 last:border-0 hover:bg-card-hover">
-      <td className="px-4 py-3">
-        <WowheadLink href={`/items/${item.id}?from=${encodeURIComponent(marketHref)}`} type="item" id={item.id} className={`${getItemQualityClass(item.itemQuality)} hover:underline`}>
-          {item.name}
-        </WowheadLink>
-        {item.qualityRank && <span className="ml-2 text-xs text-muted">R{item.qualityRank}</span>}
-        {item.itemClass && <p className="mt-1 text-xs text-muted">{[item.itemClass, item.itemSubclass, item.inventoryType].filter(value => value && !["Non-equippable", "NON_EQUIP"].includes(value)).join(" · ")}</p>}
-      </td>
-      <td className="px-4 py-3">
-        <span className={`rounded-md px-2 py-1 text-xs ${isRealm ? "bg-amber-400/10 text-amber-300" : "bg-positive/10 text-positive"}`}>
-          {isRealm ? "Realm" : item.marketType === "commodity" ? "EU" : "—"}
-        </span>
-      </td>
-      <td data-label="Current" className="px-4 py-3 text-right font-medium tabular-nums">{item.latestPrice ? formatPrice(item.latestPrice.minPrice) : "Not listed"}</td>
-      <td data-label="Available" className="px-4 py-3 text-right tabular-nums text-muted">
-        {quantity == null ? "—" : `${quantity.toLocaleString()} ${quantity === 1 ? "unit" : "units"}`}
-      </td>
-      <td data-label="EU realm benchmark" className="px-4 py-3 text-right tabular-nums text-muted">
-        {isRealm && item.regionLatestPrice ? formatPrice(item.regionLatestPrice.avgPrice) : "—"}
-      </td>
-    </tr>
-  );
-}
-
-function StateMessage({ children }: { children: React.ReactNode }) {
-  return <div className="surface px-4 py-12 text-center text-sm text-muted">{children}</div>;
+function PageButton({ label, path, disabled, onClick }: { label: string; path: string; disabled: boolean; onClick(): void }) {
+  return <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className="button min-h-7 w-8 p-0 pointer-coarse:min-h-11 pointer-coarse:w-11">
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+  </button>;
 }

@@ -1,5 +1,5 @@
-import MarketDashboard from "./MarketDashboard";
+import Overview from "./Overview";
 
-export default function DashboardPage() {
-  return <MarketDashboard />;
+export default function FrontPage() {
+  return <Overview />;
 }

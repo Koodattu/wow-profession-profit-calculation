@@ -5,16 +5,18 @@ import { unpackRealmListings } from "./realm-variant-storage";
 import { realmObservationJoin, realmObservedAt } from "./current-observation";
 import { getGearData } from "./gear-data";
 import { decodeGear } from "./gear-decoder";
+import { petVersion, type PetVersion } from "./item-catalog";
 
 export async function getGearVariants(itemId: number) {
   const rows = await db.select({
     key: realmVariants.variantKey, context: realmVariants.context, bonusLists: realmVariants.bonusLists, modifiers: realmVariants.modifiers,
+    petSpeciesId: realmVariants.petSpeciesId, petLevel: realmVariants.petLevel, petQualityId: realmVariants.petQualityId,
     connectedRealmId: realmLatest.connectedRealmId, minBuyout: realmLatest.minBuyout,
     totalQuantity: realmLatest.totalQuantity, numAuctions: realmLatest.numAuctions, observedAt: realmObservedAt,
   }).from(realmLatest).innerJoin(realmVariants, eq(realmLatest.variantId, realmVariants.id))
     .leftJoin(marketObservations, realmObservationJoin).where(and(eq(realmLatest.regionId, "eu"), eq(realmLatest.itemId, itemId)));
   type Variant = ReturnType<typeof decodeGear> & {
-    key: string; context: number | null; bonusLists: number[]; modifiers: { type: number; value: number }[];
+    key: string; context: number | null; bonusLists: number[]; modifiers: { type: number; value: number }[]; pet: PetVersion | null;
     realms: { connectedRealmId: number; minBuyout: number; totalQuantity: number; numAuctions: number; observedAt: Date }[];
   };
   const variants = new Map<string, Variant>();
@@ -22,7 +24,7 @@ export async function getGearVariants(itemId: number) {
   for (const row of rows) {
     let variant = variants.get(row.key);
     if (!variant) {
-      variant = { key: row.key, context: row.context, bonusLists: row.bonusLists, modifiers: row.modifiers,
+      variant = { key: row.key, context: row.context, bonusLists: row.bonusLists, modifiers: row.modifiers, pet: petVersion(row),
         ...decodeGear({ itemId, ...row }, data), realms: [] };
       variants.set(row.key, variant);
     }

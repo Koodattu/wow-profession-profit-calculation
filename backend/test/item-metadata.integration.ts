@@ -35,3 +35,16 @@ test("404s retain metadata and retry weekly; transient failures retry hourly and
     expect([...await tx.execute(sql`SELECT name,metadata_status,item_quality FROM items WHERE id=${item}`)]).toEqual([{ name: `Recovered ${item}`, metadata_status: "complete", item_quality: 4 }]);
   });
 });
+
+test("named catalog items without a class are hydrated once", async () => {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`CREATE TEMP TABLE items (LIKE public.items INCLUDING ALL) ON COMMIT DROP`);
+    await tx.execute(sql`INSERT INTO items(id,name,metadata_status) VALUES (${item},'Refulgent Copper Ore','complete')`);
+    const client: Pick<BlizzardClient, "get"> = { async get<T>() {
+      return { id: item, name: "Refulgent Copper Ore", quality: { type: "COMMON" } } as T;
+    } };
+    const run = () => syncPendingItemMetadata("eu", { client, store: tx });
+    expect(await run()).toMatchObject({ attempted: 1, succeeded: 1 });
+    expect((await run()).attempted).toBe(0);
+  });
+});

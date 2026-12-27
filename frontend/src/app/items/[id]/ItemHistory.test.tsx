@@ -35,6 +35,7 @@ beforeEach(async () => {
       connected_realm_id: id, realms: [{ id, name: `Realm ${id}`, slug: `realm-${id}` }],
     })));
     if (url.pathname.endsWith("/prices")) return historyRequest(url);
+    if (url.pathname.endsWith("/insights")) return Response.json({ stats: null, reversion: null, vendorSell: null, ranks: [], craftedBy: [], usedIn: [] });
     throw new Error(`Unexpected fixture request: ${url.pathname}`);
   }));
   await selectedRealm.retry();
@@ -45,33 +46,33 @@ test("a six-month current fallback remains a current quote, while daily records 
   window.history.replaceState(null, "", "/items/100?range=6m");
   historyRequest.mockResolvedValueOnce(Response.json([{ ...prices[0], resolution: "current", total_quantity: 0 }]));
   render(<ItemDetailClient item={item} />);
-  expect(await screen.findByText(/Current quote · lowest listing/)).toBeVisible();
-  expect(screen.getByText(/No historical observations in this range/)).toBeVisible();
-  expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("Latest units available0");
-  expect(screen.queryByText(/Latest daily value/)).toBeNull();
+  const summary = await screen.findByRole("region", { name: "History summary" });
+  expect(summary).toHaveTextContent("Now1g");
+  expect(summary).toHaveTextContent("Listed0");
+  expect(summary).not.toHaveTextContent("Last day");
+  expect(screen.getByText(/Only the current price is known in this range/)).toBeVisible();
   historyRequest.mockResolvedValueOnce(Response.json([2, 1].map((day) => ({ ...prices[0],
     time: `2026-10-0${day}`, resolution: "daily", sample_count: 3, average_is_exact: false,
   }))));
-  fireEvent.click(screen.getByRole("button", { name: "Refresh history" }));
-  await screen.findByText(/Some daily averages are approximate/);
-  expect(screen.getByText(/Daily dates are UTC/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "1y" }));
+  await screen.findByText("Last day");
   fireEvent.click(screen.getByRole("button", { name: "View observations (2)" }));
   expect(screen.getAllByText("Approximate")).toHaveLength(2);
   expect(screen.getByRole("columnheader", { name: "Samples" })).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: "Price measure" }), { target: { value: "median" } });
-  expect(screen.getByText(/Median prices are unavailable/)).toBeVisible();
+  expect(screen.getByText(/no median prices for this range/)).toBeVisible();
 });
 
 test("linked realm history applies scope before loading and keeps navigation, back and copied links consistent", async () => {
   window.history.replaceState(null, "", "/items/100?view=history&realm=2&range=7d&from=%2Fitems");
   render(<><NavSettings /><ItemDetailClient item={{ ...item, marketType: "realm" }} /></>);
   await screen.findByRole("heading", { name: "Price history · Realm 2" });
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(historyRequest.mock.calls.map(([url]) => url.searchParams.get("connectedRealmId"))).toEqual(["2"]);
   expect(screen.getByRole("button", { name: "Connected realm: Realm 2" })).toBeVisible();
   chooseRealm("Realm 1");
   await screen.findByRole("heading", { name: "Price history · Realm 1" });
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(new URLSearchParams(window.location.search).get("realm")).toBe("1");
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copy } });
@@ -83,7 +84,7 @@ test("linked realm history applies scope before loading and keeps navigation, ba
   expect(link.searchParams.has("from")).toBe(false);
   await act(async () => { window.history.back(); });
   await screen.findByRole("heading", { name: "Price history · Realm 2" });
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(screen.queryByText("Link copied")).toBeNull();
   copy.mockRejectedValueOnce(new Error("Clipboard denied"));
   fireEvent.click(screen.getByRole("button", { name: "Copy history link" }));
@@ -97,42 +98,42 @@ test("an unavailable linked realm can reuse the selected realm without selecting
   expect(historyRequest).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Use selected realm" }));
   await screen.findByRole("heading", { name: "Price history · Realm 1" });
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(historyRequest.mock.calls[0][0].searchParams.get("connectedRealmId")).toBe("1");
 });
 
 test.each([
-  ["/flipping?category=name%3APowerful+Peridots&limit=50", "Back to realm comparison", "/flipping?category=name%3APowerful+Peridots&limit=50"],
+  ["/flipping?category=name%3APowerful+Peridots&limit=50", "Back to flips", "/flipping?category=name%3APowerful+Peridots&limit=50"],
   ["/items?search=ore", "Back to market", "/items?search=ore"],
   ["https://example.com/flipping", "Back to market", "/items"],
   ["//example.com/flipping", "Back to market", "/items"],
   ["/flipping-other", "Back to market", "/items"],
 ])("item return navigation validates %s", async (from, label, href) => {
   render(await ItemDetailPage({ params: Promise.resolve({ id: "100" }), searchParams: Promise.resolve({ from }) }));
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(screen.getByRole("link", { name: `← ${label}` })).toHaveAttribute("href", href);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("a failed history range retries in place and preserves the selected range", async () => {
   render(<ItemDetailClient item={item} />);
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   historyRequest.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByRole("button", { name: "7d" }));
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Retry history" }));
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   expect(screen.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true");
-  expect(historyRequest.mock.calls.map(([url]) => url.searchParams.get("range"))).toEqual(["24h", "7d", "7d"]);
+  expect(historyRequest.mock.calls.map(([url]) => url.searchParams.get("range"))).toEqual(["30d", "7d", "7d"]);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("EU commodity history stays loaded when the connected realm changes", async () => {
   render(<><NavSettings /><ItemDetailClient item={item} /></>);
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   for (const realmId of [2, 1]) {
     chooseRealm(`Realm ${realmId}`);
-    await waitFor(() => expect(screen.getByText("1g 0s")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("1g")).toBeVisible());
   }
   expect(historyRequest).toHaveBeenCalledTimes(1);
   expect(historyRequest.mock.calls[0][0].searchParams.get("type")).toBe("commodity");
@@ -141,20 +142,20 @@ test("EU commodity history stays loaded when the connected realm changes", async
 
 test("a failed refresh discloses retained history and ignores a late response for another range", async () => {
   render(<ItemDetailClient item={item} />);
-  await screen.findByText("1g 0s");
+  await screen.findByText("1g");
   let finishOlderRequest!: (response: Response) => void;
   historyRequest.mockImplementationOnce(() => new Promise((resolve) => { finishOlderRequest = resolve; }))
     .mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByRole("button", { name: "7d" }));
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "24h" }));
+  fireEvent.click(screen.getByRole("button", { name: "30d" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Showing previously loaded history");
-  expect(screen.getByText("1g 0s")).toBeVisible();
+  expect(screen.getByText("1g")).toBeVisible();
   await act(async () => finishOlderRequest(Response.json([{ ...prices[0], min_price: 990000 }])));
-  expect(screen.queryByText("99g 0s")).toBeNull();
+  expect(screen.queryByText("99g")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry history" }));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  expect(historyRequest.mock.calls.at(-1)![0].searchParams.get("range")).toBe("24h");
+  expect(historyRequest.mock.calls.at(-1)![0].searchParams.get("range")).toBe("30d");
 });
 
 test("a focused seven-day history preserves its settings and exposes every exact observation for reuse", async () => {
@@ -164,18 +165,18 @@ test("a focused seven-day history preserves its settings and exposes every exact
     resolution: "hourly",
   }))));
   const view = render(<ItemDetailClient item={item} />);
-  await screen.findAllByText("3g 0s");
+  await screen.findAllByText("3g");
   fireEvent.click(screen.getByRole("button", { name: "7d" }));
   await waitFor(() => expect(new URLSearchParams(window.location.search).get("range")).toBe("7d"));
   fireEvent.change(screen.getByRole("combobox", { name: "Price measure" }), { target: { value: "average" } });
-  expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("30g 0s");
+  expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("30g");
   expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("+500%");
   fireEvent.click(screen.getByText("View observations (26)"));
   const table = screen.getByRole("table", { name: "Price observations" });
   expect(within(table).getAllByRole("row")).toHaveLength(26); // header + 25 records
   fireEvent.click(screen.getByRole("button", { name: "Next observations" }));
   expect(within(table).getAllByRole("row")).toHaveLength(2);
-  expect(within(table).getByText("0g 50s")).toBeVisible();
+  expect(within(table).getByText("50s")).toBeVisible();
   const csv = decodeURIComponent(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")!.split(",").slice(1).join(","));
   expect(csv).toContain("lowest_copper");
   expect(csv).toContain("2026-10-03T12:00:00.000Z");

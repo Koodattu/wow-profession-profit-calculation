@@ -1,10 +1,48 @@
 import { isDatabaseId } from "./validation";
 import { Hono } from "hono";
+import { rankCrafts } from "../services/crafting-ranking";
+import { catalogItem } from "../services/item-catalog";
+import { getItemSummaries } from "../services/item-summaries";
+import { getMarketAnalytics, getObservation } from "../services/market-analytics";
 import { isHistoryRange } from "../services/market-history";
 import { getRecipeHistory } from "../services/recipe-history";
-import { getProfessionRecipeValuations, getRecipeValuation, getRecipeValuations, RecipeNotFoundError } from "../services/recipe-valuation";
+import { getProfessionRecipeValuations, getRecipeValuation, getRecipeValuations, RecipeNotFoundError, type RecipeScenario } from "../services/recipe-valuation";
 
 const craftingRoutes = new Hono();
+
+/** Adds icons and how the output trades, which valuations themselves do not need. */
+async function withMarketContext<T extends { scenarios: RecipeScenario[] }>(valuations: T[]) {
+  const analytics = await getMarketAnalytics("eu");
+  return valuations.map((valuation) => ({
+    ...valuation,
+    scenarios: valuation.scenarios.map((scenario) => {
+      const stats = scenario.outputItemId === null ? undefined : analytics?.stats.get(scenario.outputItemId);
+      return {
+        ...scenario,
+        outputIcon: scenario.outputItemId === null ? null : catalogItem(scenario.outputItemId)?.icon ?? null,
+        outputMarket: stats ? { typical: stats.typical, change7d: stats.change7d, movedPerDay: stats.movedPerDay, spark: stats.spark } : null,
+        cost: { ...scenario.cost, reagents: scenario.cost.reagents.map((reagent) => ({ ...reagent, icon: catalogItem(reagent.itemId)?.icon ?? null })) },
+      };
+    }),
+  }));
+}
+
+// ─── GET /best — Profitable recipes of every profession ─────────────
+
+craftingRoutes.get("/best", async (c) => {
+  const connectedRealmId = Number(c.req.query("connectedRealmId"));
+  if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
+  try {
+    const observation = await getObservation("eu");
+    const crafts = await rankCrafts("eu", connectedRealmId, observation?.key ?? "", await getMarketAnalytics("eu"));
+    const summaries = await getItemSummaries(crafts.map((craft) => craft.outputItemId));
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json(crafts.map(({ outputItemId, ...craft }) => ({ item: summaries.get(outputItemId)!, ...craft })));
+  } catch (error) {
+    console.error("[Crafting] Error ranking crafts:", error);
+    return c.json({ error: "Failed to rank crafts" }, 500);
+  }
+});
 
 // One bounded read for a browser's craft plan. Missing catalog recipes are omitted.
 craftingRoutes.get("/recipes", async (c) => {
@@ -18,7 +56,7 @@ craftingRoutes.get("/recipes", async (c) => {
   if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
 
   try {
-    return c.json(await getRecipeValuations([...new Set(rawIds.map(Number))], region, connectedRealmId));
+    return c.json(await withMarketContext(await getRecipeValuations([...new Set(rawIds.map(Number))], region, connectedRealmId)));
   } catch (err) {
     console.error("[Crafting] Error computing recipe batch:", err);
     return c.json({ error: "Failed to compute crafting costs" }, 500);
@@ -41,7 +79,7 @@ craftingRoutes.get("/professions/:professionId", async (c) => {
 
   try {
     const results = await getProfessionRecipeValuations(professionId, region, connectedRealmId);
-    return c.json(results);
+    return c.json(await withMarketContext(results));
   } catch (err) {
     console.error(`[Crafting] Error computing costs for profession ${professionId}:`, err);
     return c.json({ error: "Failed to compute crafting costs" }, 500);
@@ -90,7 +128,7 @@ craftingRoutes.get("/recipes/:recipeId", async (c) => {
 
   try {
     const result = await getRecipeValuation(recipeId, region, connectedRealmId);
-    return c.json(result);
+    return c.json((await withMarketContext([result]))[0]);
   } catch (err) {
     if (err instanceof RecipeNotFoundError) return c.json({ error: "Recipe not found" }, 404);
     console.error(`[Crafting] Error computing cost for recipe ${recipeId}:`, err);

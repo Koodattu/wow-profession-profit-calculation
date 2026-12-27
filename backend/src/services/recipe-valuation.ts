@@ -18,6 +18,7 @@ export interface ReagentValuation {
   itemId: number;
   itemName: string;
   itemQuality: number | null;
+  qualityRank: number | null;
   quantity: number;
   unitPrice: number | null;
   totalPrice: number | null;
@@ -68,7 +69,7 @@ export interface ProfessionRecipeValuation {
   scenarios: RecipeScenario[];
 }
 
-type RecipeSelection = { recipeIds: number[] } | { professionId: number };
+type RecipeSelection = { recipeIds: number[] } | { professionId: number } | "all";
 
 function groupBy<T, K>(rows: T[], keyFor: (row: T) => K): Map<K, T[]> {
   const grouped = new Map<K, T[]>();
@@ -91,7 +92,7 @@ async function getMarketQuotes(regionId: string, itemIds: number[], connectedRea
 }
 
 async function valueRecipes(selection: RecipeSelection, regionId: string, connectedRealmId?: number): Promise<(RecipeValuation & { categoryId: number | null })[]> {
-  const recipeFilter = "recipeIds" in selection ? inArray(recipes.id, selection.recipeIds) : eq(recipes.professionId, selection.professionId);
+  const recipeFilter = selection === "all" ? undefined : "recipeIds" in selection ? inArray(recipes.id, selection.recipeIds) : eq(recipes.professionId, selection.professionId);
   const selectedRecipes = await db
     .select({
       id: recipes.id,
@@ -154,7 +155,7 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
     getMarketQuotes(regionId, itemIdList, connectedRealmId),
     itemIdList.length === 0
       ? Promise.resolve([])
-      : db.select({ id: items.id, name: items.name, itemQuality: items.itemQuality }).from(items).where(inArray(items.id, itemIdList)),
+      : db.select({ id: items.id, name: items.name, itemQuality: items.itemQuality, qualityRank: items.qualityRank }).from(items).where(inArray(items.id, itemIdList)),
   ]);
   const itemMetadata = new Map(itemRows.map((item) => [item.id, item]));
 
@@ -187,6 +188,7 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
         itemId: selected.itemId,
         itemName: itemMetadata.get(selected.itemId)?.name ?? `Item #${selected.itemId}`,
         itemQuality: itemMetadata.get(selected.itemId)?.itemQuality ?? null,
+        qualityRank: itemMetadata.get(selected.itemId)?.qualityRank ?? null,
         quantity: slot.quantity,
         unitPrice,
         totalPrice,
@@ -252,6 +254,7 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
           itemId: target.itemId,
           itemName: itemMetadata.get(target.itemId)?.name ?? `Item #${target.itemId}`,
           itemQuality: itemMetadata.get(target.itemId)?.itemQuality ?? null,
+          qualityRank: itemMetadata.get(target.itemId)?.qualityRank ?? null,
           quantity: inputQuantity,
           unitPrice,
           totalPrice: unitPrice === null ? null : unitPrice * inputQuantity,
@@ -355,4 +358,8 @@ export async function getProfessionRecipeValuations(
     affectedByResourcefulness: valuation.affectedByResourcefulness,
     scenarios: valuation.scenarios,
   }));
+}
+
+export function getAllRecipeValuations(regionId: string, connectedRealmId: number): Promise<RecipeValuation[]> {
+  return valueRecipes("all", regionId, connectedRealmId);
 }

@@ -83,7 +83,7 @@ try {
       affectedByMulticraft: false,affectedByResourcefulness: false,
       scenarios: [{ scenarioKey: "fixture",reagentRank: 1,outputRank: 1,
         cost: { totalCost: null,reagents: all.slice(0, 2).map((itemId, index) => ({
-          slotIndex: index,itemId,itemName: "Synthetic",itemQuality: null,quantity: index+2,unitPrice: null,totalPrice: null,
+          slotIndex: index,itemId,itemName: "Synthetic",itemQuality: null,qualityRank: null,quantity: index+2,unitPrice: null,totalPrice: null,
         })) }, outputItemId: all[2]!,outputItemName: "Synthetic",outputItemQuality: null,outputQuantity: 2,
         outputUnitPrice: null,outputTotalPrice: null,profit: null }],
     };

@@ -9,16 +9,14 @@ export const EXPANSION_OPTIONS = [
   ["unknown", "Unknown expansion"],
 ] as const;
 
-export const SORT_OPTIONS = [
-  ["name-asc", "Name: A–Z"], ["name-desc", "Name: Z–A"],
-  ["price-asc", "Price: low to high"], ["price-desc", "Price: high to low"],
-  ["quantity-desc", "Quantity: high to low"], ["quantity-asc", "Quantity: low to high"],
-] as const;
+export const SORT_KEYS = ["name", "price", "quantity", "usual", "day", "week", "month", "quarter", "supply", "sold", "turnover"] as const;
+/** Gold traded is only known for commodities, so realm items open by how many are listed. */
+export const defaultSort = (type: string | null | undefined) => type === "realm" ? "quantity-desc" : "turnover-desc";
 export const RARITY_OPTIONS = [
   ["0", "Poor"], ["1", "Common"], ["2", "Uncommon"], ["3", "Rare"], ["4", "Epic"],
   ["5", "Legendary"], ["6", "Artifact"], ["7", "Heirloom"], ["8", "WoW Token"], ["unknown", "Unknown rarity"],
 ] as const;
-export const FILTER_KEYS = ["search", "searchMode", "type", "expansion", "category", "subcategory", "slot", "rarity", "rank", "usage", "profession", "availability", "minPrice", "maxPrice", "minQuantity", "maxQuantity", "sort"] as const;
+export const FILTER_KEYS = ["search", "searchMode", "type", "expansion", "category", "subcategory", "slot", "rarity", "rank", "usage", "profession", "availability", "minPrice", "maxPrice", "minQuantity", "maxQuantity", "traded", "sort"] as const;
 const numberKeys = ["profession", "minPrice", "maxPrice", "minQuantity", "maxQuantity"] as const;
 
 export function readMarketFilters(params: URLSearchParams): { filters: ItemFilters; invalid: boolean } {
@@ -26,7 +24,7 @@ export function readMarketFilters(params: URLSearchParams): { filters: ItemFilte
   let invalid = Object.values(values).some(value => value.length > 100);
   const enums = {
     type: ["all", "commodity", "realm"], searchMode: ["contains", "exact"], usage: ["all", "reagent", "crafted"],
-    availability: ["all", "listed", "unlisted"], sort: SORT_OPTIONS.map(([value]) => value),
+    availability: ["all", "listed", "unlisted"], sort: SORT_KEYS.flatMap(key => [`${key}-asc`, `${key}-desc`]), traded: ["true"],
     rarity: RARITY_OPTIONS.map(([value]) => value), rank: ["1", "2", "3", "4", "5", "none"],
     expansion: EXPANSION_OPTIONS.map(([value]) => value),
   };

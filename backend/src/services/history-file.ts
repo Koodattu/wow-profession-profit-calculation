@@ -100,18 +100,73 @@ async function readAt(handle: FileHandle, offset: number, length: number) {
   return data;
 }
 
+async function readDirectory(handle: FileHandle, file: HistoryFile): Promise<Directory> {
+  const size = (await handle.stat()).size;
+  const length = (await readAt(handle, size - 4, 4)).readUInt32LE();
+  if (length > size - 4) throw new Error("Truncated history directory");
+  const header = await readAt(handle, size - length - 4, length);
+  if (hash(header) !== file.digest) throw new Error("History directory checksum mismatch");
+  const index: Directory = JSON.parse(gunzipSync(header).toString());
+  if (index.version !== 1 || index.source !== file.source || index.day !== file.day || index.rows !== file.rows) {
+    throw new Error("History catalog mismatch");
+  }
+  return index;
+}
+
+export interface HistorySeries { region: string; itemId: number; realmId: number | null; times: string[]; price: Float64Array; quantity: Float64Array }
+
+// Whole-market statistics need only the lowest price and quantity of every
+// series. Skipping the exact-integer reconstruction makes a day take
+// milliseconds. Prices and quantities stay far below 2^53. NULL becomes NaN.
+export async function* scanHistoryFile(directory: string, file: HistoryFile): AsyncGenerator<HistorySeries[]> {
+  const handle = await open(historyPath(directory, file), "r");
+  try {
+    const index = await readDirectory(handle, file);
+    const quantityColumn = historyColumns(file.source).daily ? 5 : 6;
+    for (const [, , offset, bytes, digest] of index.frames) {
+      const frame = await readAt(handle, offset, bytes);
+      if (hash(frame) !== digest) throw new Error("History block checksum mismatch");
+      const data = gunzipSync(frame);
+      const end = data.indexOf(10);
+      const keys: [Key, number, number][] = JSON.parse(data.toString("utf8", 0, end));
+      let start = end + 1;
+      const batch: HistorySeries[] = [];
+      for (const [[region, itemId, realmId], count, length] of keys) {
+        const times: string[] = [];
+        const price = new Float64Array(count);
+        const quantity = new Float64Array(count);
+        let position = start;
+        for (let column = 0; column <= quantityColumn; column++) {
+          let previous = 0;
+          for (let i = 0; i < count; i++) {
+            let n = 0;
+            let scale = 1;
+            let byte: number;
+            do {
+              byte = data[position++]!;
+              n += (byte & 127) * scale;
+              scale *= 128;
+            } while (byte > 127);
+            previous = n === 0 ? 0 : previous + (n % 2 ? (n - 1) / 2 : -n / 2);
+            if (column === 0) times.push(index.times[previous]!);
+            else if (column === 2) price[i] = n === 0 ? NaN : previous;
+            else if (column === quantityColumn) quantity[i] = n === 0 ? NaN : previous;
+          }
+        }
+        start += length;
+        batch.push({ region, itemId, realmId, times, price, quantity });
+      }
+      yield batch;
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function* readHistoryFile(directory: string, file: HistoryFile, filter?: Selection) {
   const handle = await open(historyPath(directory, file), "r");
   try {
-    const size = (await handle.stat()).size;
-    const length = (await readAt(handle, size - 4, 4)).readUInt32LE();
-    if (length > size - 4) throw new Error("Truncated history directory");
-    const header = await readAt(handle, size - length - 4, length);
-    if (hash(header) !== file.digest) throw new Error("History directory checksum mismatch");
-    const index: Directory = JSON.parse(gunzipSync(header).toString());
-    if (index.version !== 1 || index.source !== file.source || index.day !== file.day || index.rows !== file.rows) {
-      throw new Error("History catalog mismatch");
-    }
+    const index = await readDirectory(handle, file);
     const { values, time, daily } = historyColumns(file.source);
     const items = filter && [...filter.items].sort((a, b) => a - b);
     let cursor = 0;

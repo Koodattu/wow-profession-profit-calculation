@@ -5,6 +5,8 @@ import { items } from "../db/schema";
 import { getCurrentRealmComparison } from "../services/current-market";
 import { browseItems, getItemFilterOptions, parseItemFilters } from "../services/item-browser";
 import { getItemMarketHistory, isHistoryRange, type MarketHistoryType } from "../services/market-history";
+import { getItemInsights } from "../services/item-insights";
+import { withIcon } from "../services/item-summaries";
 import { getGearListings, getGearVariants } from "../services/gear-market";
 import { isDatabaseId } from "./validation";
 
@@ -78,7 +80,24 @@ itemRoutes.get("/:itemId", async (c) => {
   const [item] = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
 
   if (!item) return c.json({ error: "Item not found" }, 404);
-  return c.json(item);
+  return c.json(withIcon(item));
+});
+
+// ─── GET /:itemId/insights — Statistics and crafting links ──────────
+
+itemRoutes.get("/:itemId/insights", async (c) => {
+  const itemId = Number(c.req.param("itemId"));
+  if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
+  try {
+    const [item] = await db.select({ name: items.name }).from(items).where(eq(items.id, itemId)).limit(1);
+    if (!item) return c.json({ error: "Item not found" }, 404);
+    const insights = await getItemInsights("eu", itemId, item.name);
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json(insights);
+  } catch (error) {
+    console.error(`[Items] Error loading insights for item ${itemId}:`, error);
+    return c.json({ error: "Failed to load item insights" }, 500);
+  }
 });
 
 // ─── GET /:itemId/prices — Price history ────────────────────────────

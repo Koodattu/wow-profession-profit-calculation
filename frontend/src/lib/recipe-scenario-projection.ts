@@ -29,7 +29,7 @@ export interface RecipeSummaryProjection {
 
 function salvageLabel(scenario: RankScenario): string {
   const input = scenario.cost.reagents[0];
-  return input ? `${input.itemName} ×${input.quantity} (item ${input.itemId})` : `Input ${scenario.inputItemId ?? "unknown"}`;
+  return input ? `${input.itemName} ×${input.quantity} (${input.qualityRank ? `R${input.qualityRank}` : `item ${input.itemId}`})` : `Input ${scenario.inputItemId ?? "unknown"}`;
 }
 
 export function projectRecipeSummary(valuation: ProfessionRecipeCost): RecipeSummaryProjection {

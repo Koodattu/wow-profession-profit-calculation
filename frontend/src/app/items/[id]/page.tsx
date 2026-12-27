@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ApiError, fetchItem } from "@/lib/api";
 import ItemDetailClient from "./ItemDetailClient";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const item = await fetchItem(Number((await params).id)).catch(() => null);
+  return { title: item?.name ?? "Item" };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +23,7 @@ export default async function ItemDetailPage({ params, searchParams }: {
   });
   const { from } = await searchParams;
   const backHref = typeof from === "string" && (
-    ["/items", "/flipping"].some((path) => from === path || from.startsWith(`${path}?`))
+    ["/items", "/flipping", "/watchlist"].some((path) => from === path || from.startsWith(`${path}?`))
     || from === "/craft-plan" || from === "/craft-plan#plan-shopping"
     || /^\/recipes\/[1-9]\d*(?:\?|$)/.test(from)
   ) ? from : "/items";

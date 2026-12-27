@@ -11,3 +11,11 @@ checksums and a normalized content checksum are embedded in the compressed file.
 World of Warcraft game data originates with Blizzard Entertainment.
 
 See `docs/item-expansions.md` for semantics, limitations and the update procedure.
+
+# Item and pet catalog
+
+`item-catalog.json.gz` holds icon names, quality, class, vendor sell price and
+battle pet names from Undermine Exchange's generated public mainline catalogs.
+Source URLs and SHA-256 source checksums are embedded in the compressed file.
+Refresh it from `backend/` with `bun run update-item-catalog`. World of Warcraft
+game data originates with Blizzard Entertainment.

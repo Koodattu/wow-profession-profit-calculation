@@ -1,16 +1,31 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import WowheadLink from "@/app/WowheadLink";
-import { fetchFlippingCategories, fetchFlippingOpportunities, formatPrice, type FlippingCategory, type FlippingOpportunity, type FlippingSortBy } from "@/lib/api";
-import { getItemQualityClass } from "@/lib/item-quality";
-import { realmLabel } from "@/lib/realm-label";
+import { useState, type ReactNode } from "react";
+import Change from "@/components/Change";
+import Hint from "@/components/Hint";
+import ItemLink from "@/components/ItemLink";
+import Money from "@/components/Money";
+import { Notice } from "@/components/Panel";
+import Segmented from "@/components/Segmented";
+import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
+import Sparkline from "@/components/Sparkline";
+import WatchButton from "@/components/WatchButton";
+import { fetchCommodityFlips, fetchRealmFlips, type FlipDirection, type RealmFlip, type TrackRecord } from "@/lib/api";
+import { useSelectedRealm } from "@/lib/selected-realm";
+import { useApi } from "@/lib/use-api";
 
-const LIMIT_OPTIONS = [25, 50, 100] as const;
+type View = "dips" | "spikes" | "realms";
+const VIEWS = [["dips", "Buy low"], ["spikes", "Sell high"], ["realms", "Between realms"]] as const satisfies ReadonlyArray<readonly [View, string]>;
+const KINDS = [["", "Everything"], ["gear", "Gear"], ["pets", "Pets"], ["recipes", "Recipes"], ["other", "Other"]] as const;
+const GOLD = 10_000;
+const DEFAULT_BUDGET = "100000";
+const BUDGETS = [["1000", "Up to 1k gold"], ["10000", "Up to 10k gold"], ["100000", "Up to 100k gold"], ["1000000", "Up to 1M gold"], ["any", "Any price"]] as const;
 
-function updateLocation(changes: Record<string, string | null>) {
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
+
+function setQuery(changes: Record<string, string | null>) {
   const next = new URLSearchParams(window.location.search);
   for (const [key, value] of Object.entries(changes)) {
     if (value === null) next.delete(key);
@@ -21,285 +36,152 @@ function updateLocation(changes: Record<string, string | null>) {
 
 export default function FlippingClient() {
   const params = useSearchParams();
-  const requestedSpread = Number(params.get("minSpread") ?? 0);
-  const minSpreadGold = Number.isFinite(requestedSpread * 10000) ? Math.max(0, requestedSpread) : 0;
-  const limit = LIMIT_OPTIONS.find((value) => value === Number(params.get("limit"))) ?? 25;
-  const requestedCategory = params.get("category") ?? "all";
-  const categoryFilter = requestedCategory === "none" || (requestedCategory.startsWith("name:") && requestedCategory.length > 5) ? requestedCategory : "all";
-  const sortBy: FlippingSortBy = params.get("sort") === "regionAvgPrice" ? "regionAvgPrice" : "spread";
-  const comparisonHref = `/flipping${params.size ? `?${params}` : ""}`;
-  const [categorySearch, setCategorySearch] = useState("");
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  const [categories, setCategories] = useState<FlippingCategory[]>([]);
-  const [data, setData] = useState<FlippingOpportunity[]>([]);
-  const [isPending, startTransition] = useTransition();
-  const [initialLoad, setInitialLoad] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [categoriesFailed, setCategoriesFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const categoryDropdownRef = useRef<HTMLDivElement>(null);
-  const categoryButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const result = await fetchFlippingCategories("eu");
-        if (!cancelled) { setCategories(result); setCategoriesFailed(false); }
-      } catch {
-        if (!cancelled) setCategoriesFailed(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    startTransition(async () => {
-      try {
-        const minSpreadCopper = minSpreadGold > 0 ? minSpreadGold * 10000 : undefined;
-        const selectedCategoryName = categoryFilter.startsWith("name:") ? categoryFilter.slice(5) : undefined;
-        const result = await fetchFlippingOpportunities("eu", minSpreadCopper, limit, selectedCategoryName, sortBy, categoryFilter === "none");
-        if (!cancelled) { setData(result); setFailed(false); }
-      } catch {
-        if (!cancelled) setFailed(true);
-      } finally {
-        if (!cancelled) setInitialLoad(false);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [minSpreadGold, limit, categoryFilter, sortBy, attempt]);
-
-  useEffect(() => {
-    if (!categoryOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!categoryDropdownRef.current?.contains(event.target as Node)) {
-        setCategoryOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-    };
-  }, [categoryOpen]);
-
-  const loading = initialLoad || isPending;
-  const hasUncategorized = categories.some((category) => category.categoryName === null);
-  const uniqueNamedCategories = Array.from(new Set(categories.map((category) => category.categoryName).filter((categoryName): categoryName is string => categoryName !== null))).sort((a, b) =>
-    a.localeCompare(b),
-  );
-  const categoryOptions = [
-    { value: "all", label: "All categories" },
-    ...(hasUncategorized ? [{ value: "none", label: "No category" }] : []),
-    ...uniqueNamedCategories.map((categoryName) => ({ value: `name:${categoryName}`, label: categoryName })),
-  ];
-  const categorySearchLower = categorySearch.trim().toLowerCase();
-  const visibleCategoryOptions = categorySearchLower.length === 0 ? categoryOptions : categoryOptions.filter((option) => option.label.toLowerCase().includes(categorySearchLower));
-  const selectedCategoryLabel = categoryFilter === "all" ? "All categories" : categoryFilter === "none" ? "No category" : categoryFilter.slice(5);
-
-  return (
-    <div>
-      <h1 className="text-3xl font-semibold tracking-tight mb-2">Realm comparison</h1>
-      <p className="text-muted mb-2">Compare current crafted-item prices across connected EU realms. Open a realm price to inspect its listings.</p>
-      <p className="text-xs text-muted mb-6">Minimums can come from different item versions. Check item level and stats before comparing. Price gaps are not guaranteed profit and exclude auction fees.</p>
-
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 mb-6">
-        <div className="flex items-center gap-2">
-          <label htmlFor="minSpread" className="text-sm text-muted whitespace-nowrap">
-            Min spread
-          </label>
-          <div className="relative">
-            <input
-              id="minSpread"
-              type="number"
-              min={0}
-              value={minSpreadGold}
-              onChange={(e) => updateLocation({ minSpread: String(Math.max(0, Number(e.target.value))) })}
-              className="min-h-11 w-28 px-3 py-2 pr-8 rounded-md bg-card border border-border text-foreground placeholder:text-muted focus:outline-none focus:border-accent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-sm pointer-events-none">g</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="limit" className="text-sm text-muted">
-            Show
-          </label>
-          <select
-            id="limit"
-            value={limit}
-            onChange={(e) => updateLocation({ limit: e.target.value })}
-            className="min-h-11 px-3 py-2 rounded-md bg-card border border-border text-foreground focus:outline-none focus:border-accent"
-          >
-            {LIMIT_OPTIONS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="category-toggle" className="text-sm text-muted whitespace-nowrap">Category</label>
-          <div className="w-52 relative" ref={categoryDropdownRef} onKeyDown={(event) => {
-            if (event.key === "Escape") { setCategoryOpen(false); categoryButtonRef.current?.focus(); }
-          }}>
-            <button
-              id="category-toggle"
-              ref={categoryButtonRef}
-              aria-expanded={categoryOpen}
-              aria-controls="category-options"
-              type="button"
-              className="min-h-11 w-full px-3 py-2 rounded-md bg-card border border-border text-sm text-left text-foreground hover:bg-card-hover transition-colors"
-              onClick={() => {
-                setCategoryOpen((prev) => !prev);
-                setCategorySearch("");
-              }}
-            >
-              {selectedCategoryLabel}
-            </button>
-
-            {categoryOpen && (
-              <div id="category-options" className="absolute left-0 right-0 top-full mt-2 bg-card border border-border rounded-lg z-50">
-                <div className="p-2 border-b border-border/60">
-                  <input
-                    id="categorySearch"
-                    aria-label="Search categories"
-                    type="text"
-                    autoFocus
-                    value={categorySearch}
-                    onChange={(e) => setCategorySearch(e.target.value)}
-                    placeholder="Search category..."
-                    className="min-h-11 w-full bg-background border border-border rounded-md px-2 py-1 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
-                  />
-                </div>
-                <div className="max-h-56 overflow-y-auto py-1">
-                  {visibleCategoryOptions.map((category) => (
-                    <button
-                      key={category.value}
-                      type="button"
-                      onClick={() => {
-                        updateLocation({ category: category.value === "all" ? null : category.value });
-                        setCategoryOpen(false);
-                        setCategorySearch("");
-                        categoryButtonRef.current?.focus();
-                      }}
-                      className={`min-h-11 w-full px-3 py-1.5 text-sm text-left hover:bg-card-hover transition-colors ${
-                        categoryFilter === category.value ? "text-accent" : "text-foreground"
-                      }`}
-                    >
-                      {category.label}
-                    </button>
-                  ))}
-                  {visibleCategoryOptions.length === 0 && <p className="px-3 py-2 text-xs text-muted">No categories found</p>}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="sortBy" className="text-sm text-muted whitespace-nowrap">
-            Sort by
-          </label>
-          <select
-            id="sortBy"
-            value={sortBy}
-            onChange={(e) => updateLocation({ sort: e.target.value === "spread" ? null : e.target.value })}
-            className="min-h-11 px-3 py-2 rounded-md bg-card border border-border text-foreground focus:outline-none focus:border-accent"
-          >
-            <option value="spread">Spread</option>
-            <option value="regionAvgPrice">EU realm benchmark</option>
-          </select>
-        </div>
-      </div>
-      {categoriesFailed && <p className="mb-4 text-sm text-muted" role="alert">Categories are unavailable. <button type="button" className="min-h-11 px-2 text-accent underline" onClick={() => setAttempt((value) => value + 1)}>Retry categories</button></p>}
-
-      {/* Table */}
-      {loading ? (
-        <p className="text-muted py-8 text-center" role="status">Loading realm comparisons…</p>
-      ) : failed ? (
-        <div className="surface p-6 text-center" role="alert"><p className="text-muted">Couldn’t load realm comparisons. Your filters are saved.</p><button type="button" className="mt-3 min-h-11 rounded-lg border border-border px-4 text-accent" onClick={() => setAttempt((value) => value + 1)}>Retry comparison</button></div>
-      ) : data.length === 0 ? (
-        <div className="py-8 text-center"><p className="text-muted">No items match these comparison filters.</p><button type="button" className="mt-2 min-h-11 px-3 text-accent underline" onClick={() => updateLocation({ minSpread: null, category: null })}>Clear comparison filters</button></div>
-      ) : (
-        <div>
-          <p className="mb-2 text-xs text-muted lg:hidden">Scroll to compare all realm prices.</p>
-          <div className="overflow-x-auto" role="region" aria-label="Realm price comparison" tabIndex={0}>
-          <table className="w-full min-w-[960px] text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Item</th>
-                <th className="py-2 pr-4 font-medium">Category</th>
-                <th className="py-2 pr-4 font-medium">Rank</th>
-                <th className="py-2 pr-4 font-medium text-right">EU realm benchmark</th>
-                <th className="py-2 pr-4 font-medium">Cheapest Realm</th>
-                <th className="py-2 pr-4 font-medium">Most Expensive Realm</th>
-                <th className="py-2 pr-4 font-medium text-right">Spread</th>
-                <th className="py-2 pr-4 font-medium text-right">Spread %</th>
-                <th className="py-2 pr-4 font-medium text-right">Realms</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((opp) => (
-                <FlipRow key={`${opp.itemId}-${opp.qualityRank ?? 0}`} opp={opp} comparisonHref={comparisonHref} />
-              ))}
-            </tbody>
-          </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  const view = VIEWS.find(([key]) => key === params.get("view"))?.[0] ?? "dips";
+  const from = `?from=${encodeURIComponent(`/flipping${params.size ? `?${params}` : ""}`)}`;
+  const head = <><h1 className="font-title mr-2 text-lg leading-none">Flips</h1>
+    <Segmented<View> label="Kind of flip" options={VIEWS} value={view} onChange={(next) => setQuery({ view: next === "dips" ? null : next })} /></>;
+  return view === "realms" ? <RealmFlips head={head} from={from} /> : <CommodityFlips key={view} view={view} head={head} from={from} />;
 }
 
-function FlipRow({ opp, comparisonHref }: { opp: FlippingOpportunity; comparisonHref: string }) {
-  return (
-    <tr className="border-b border-border/50 hover:bg-card-hover transition-colors">
-      <td className="py-2 pr-4">
-        <WowheadLink href={`/items/${opp.itemId}?from=${encodeURIComponent(comparisonHref)}`} type="item" id={opp.itemId} className={`${getItemQualityClass(opp.itemQuality)} hover:underline`}>
-          {opp.itemName}
-        </WowheadLink>
-      </td>
-      <td className="py-2 pr-4 text-muted">{opp.categoryName ?? "No category"}</td>
-      <td className="py-2 pr-4 text-muted">{opp.qualityRank ? `R${opp.qualityRank}` : "—"}</td>
-      <td className="py-2 pr-4 text-right">{formatPrice(opp.regionAvgPrice)}</td>
-      <td className="py-2 pr-4">
-        <Link
-          href={`/items/${opp.itemId}?realm=${opp.cheapestRealm.realmId}&from=${encodeURIComponent(comparisonHref)}`}
-          aria-label={`Inspect ${opp.itemName} listings on ${opp.cheapestRealm.realmName} at ${formatPrice(opp.cheapestRealm.minBuyout)}`}
-          title={opp.cheapestRealm.realmName}
-          className="inline-flex min-h-11 flex-col justify-center rounded-sm underline decoration-border underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          <span className="text-muted">{realmLabel(opp.cheapestRealm.realmName)}</span>
-          <span className="text-positive tabular-nums">{formatPrice(opp.cheapestRealm.minBuyout)}</span>
-        </Link>
-      </td>
-      <td className="py-2 pr-4">
-        <Link
-          href={`/items/${opp.itemId}?realm=${opp.mostExpensiveRealm.realmId}&from=${encodeURIComponent(comparisonHref)}`}
-          aria-label={`Inspect ${opp.itemName} listings on ${opp.mostExpensiveRealm.realmName} at ${formatPrice(opp.mostExpensiveRealm.minBuyout)}`}
-          title={opp.mostExpensiveRealm.realmName}
-          className="inline-flex min-h-11 flex-col justify-center rounded-sm underline decoration-border underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          <span className="text-muted">{realmLabel(opp.mostExpensiveRealm.realmName)}</span>
-          <span className="text-amber-400 tabular-nums">{formatPrice(opp.mostExpensiveRealm.minBuyout)}</span>
-        </Link>
-      </td>
-      <td className="py-2 pr-4 text-right">{formatPrice(opp.spread)}</td>
-      <td className={`py-2 pr-4 text-right ${opp.spreadPercent > 100 ? "text-positive" : ""}`}>{opp.spreadPercent.toFixed(1)}%</td>
-      <td className="py-2 pr-4 text-right text-muted">{opp.realmCount}</td>
-    </tr>
-  );
+function Page({ head, children }: { head: ReactNode; children: ReactNode }) {
+  return <div className="panel fill-page"><div className="panel-head">{head}</div>{children}</div>;
+}
+
+function bandLabel({ from, to }: TrackRecord) {
+  return to <= 0 ? from <= -1 ? `${percent(-to)} or more below` : `${percent(-to)} to ${percent(-from)} below`
+    : to > 5 ? `${percent(from)} or more above` : `${percent(from)} to ${percent(to)} above`;
+}
+
+/** How often this kind of flip worked in recorded history, beside how often the same thing happened on ordinary days. */
+function PastResults({ rows, dips }: { rows: TrackRecord[]; dips: boolean }) {
+  if (!rows.length) return null;
+  return <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-3 py-2 text-[13px]">
+    <span className="text-muted">{dips ? "Resold at a profit within a week" : "Cheaper a week later"}</span>
+    {rows.map((row) => <span key={row.from}>
+      <span className="text-muted"><Hint tip={`${row.cases.toLocaleString("en-GB")} cases in the last four months.`}>{bandLabel(row)}</Hint> </span><strong className="text-positive">{percent(row.rate)}</strong>
+    </span>)}
+    <span className="text-muted">Ordinary days <strong className="text-foreground">{percent(rows[0].normalRate)}</strong></span>
+  </div>;
+}
+
+function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: ReactNode; from: string }) {
+  const flips = useApi("commodities", fetchCommodityFlips);
+  const dips = view === "dips";
+  const [sort, setSort] = useState<SortState>({ key: dips ? "profit" : "turnover", direction: "desc" });
+  const { data } = flips;
+  const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
+  return <Page head={head}>
+    {flips.failed ? <Notice alert retry={flips.retry}>Flips did not load.</Notice> : !data ? <Notice>Looking for flips…</Notice> : <>
+      <PastResults rows={data.record?.[view] ?? []} dips={dips} />
+      {data[view].length === 0 ? <Notice>{dips ? "Nothing sells far enough below its usual price right now." : "Nothing sells far above its usual price right now."}</Notice>
+        : <div className="scroll-area" role="region" aria-label={dips ? "Commodities below their usual price" : "Commodities above their usual price"} tabIndex={0}>
+          <table className="grid-table sticky-head min-w-[1000px]">
+            <thead><tr>
+              <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
+              <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+              {dips ? <>
+                {header("Buy at", "buyPrice", "The price that covers the cheapest tenth of the supply.")}
+                {header("Sell at", "sellPrice", "The lower of its 14-day and 30-day usual prices.")}
+                {header("Profit each", "profitPerUnit", "After the 5% auction cut.")}
+                {header("Return", "roi", "Profit against the gold you put in.")}
+                {header("Units", "units", "A tenth of the supply or of a day's sales. More than this starts to move the price.")}
+                {header("Total profit", "profit", "Profit each times units.")}
+              </> : <>
+                {header("Price now", "price")}
+                {header("Usual", "typical", "Median daily price of the last 14 days.")}
+                {header("Above usual", "deviation")}
+              </>}
+              {header(dips ? "Worked before" : "Fell before", "rate", dips ? "How often similar dips could be resold at a profit within a week." : "How often similar spikes were cheaper a week later.")}
+              {header("Week", "change7d")}
+              {header("Gone a day", "movedPerDay", "Units that leave the auction house in a day. Most are sold, some are cancelled or expire.")}
+              {header("Listed", "quantity")}
+              <th scope="col">30 days</th>
+            </tr></thead>
+            <tbody>{dips
+              ? sortRows(data.dips, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "profit"]).map((row) => <tr key={row.item.id}>
+                <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
+                <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
+                <td className="num font-medium"><Money value={row.buyPrice} /></td><td className="num"><Money value={row.sellPrice} /></td>
+                <td className="num"><Money value={row.profitPerUnit} signed /></td><td className="num">{percent(row.roi)}</td>
+                <td className="num">{whole(row.units)}</td><td className="num font-medium"><Money value={row.profit} signed /></td>
+                <Shared rate={row.rate} stats={row.stats} />
+              </tr>)
+              : sortRows(data.spikes, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "deviation"]).map((row) => <tr key={row.item.id}>
+                <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
+                <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
+                <td className="num font-medium"><Money value={row.stats.price} /></td><td className="num"><Money value={row.stats.typical} /></td>
+                <td className="num font-medium"><Change value={row.deviation} /></td>
+                <Shared rate={row.rate} stats={row.stats} />
+              </tr>)}
+            </tbody>
+          </table>
+        </div>}
+    </>}
+  </Page>;
+}
+
+function Shared({ rate, stats }: { rate: number | null; stats: { change7d: number | null; movedPerDay: number | null; quantity: number; spark: (number | null)[] } }) {
+  return <>
+    <td className="num">{rate === null ? <span className="text-muted">–</span> : percent(rate)}</td><td className="num"><Change value={stats.change7d} /></td>
+    <td className="num">{stats.movedPerDay === null ? "–" : whole(stats.movedPerDay)}</td><td className="num">{whole(stats.quantity)}</td><td><Sparkline values={stats.spark} width={120} /></td>
+  </>;
+}
+
+const flipName = (row: RealmFlip) => row.pet?.name ?? row.item.name;
+
+function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
+  const params = useSearchParams();
+  const realm = useSelectedRealm();
+  const realmId = realm.status === "ready" ? realm.selectedId : null;
+  const direction: FlipDirection = params.get("direction") === "from" ? "from" : "to";
+  const kind = KINDS.find(([key]) => key === params.get("kind"))?.[0] ?? "";
+  const budget = BUDGETS.find(([key]) => key === params.get("budget"))?.[0] ?? DEFAULT_BUDGET;
+  const [sort, setSort] = useState<SortState>({ key: "profit", direction: "desc" });
+  const flips = useApi(realmId === null ? null : `${realmId}:${direction}:${kind}:${budget}`,
+    () => fetchRealmFlips(realmId!, direction, kind || undefined, budget === "any" ? undefined : Number(budget) * GOLD));
+  const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
+  const mine = realm.options.find((option) => option.id === realmId)?.label ?? "my realm";
+  const realmName = (id: number | null) => {
+    const option = realm.options.find((entry) => entry.id === id);
+    if (!option) return <span className="text-muted">Any realm</span>;
+    return option.label === option.fullLabel ? option.label : <Hint tip={option.fullLabel}>{option.label}</Hint>;
+  };
+  const rows = flips.data ? sortRows(flips.data, sort, (row, key) => key === "name" ? flipName(row) : row[key as "profit"]) : null;
+  return <Page head={<>{head}
+    <Segmented<FlipDirection> label="Direction" options={[["to", `Sell on ${mine}`], ["from", `Buy on ${mine}`]]} value={direction} onChange={(next) => setQuery({ direction: next === "to" ? null : next })} />
+    <Segmented label="Item type" options={KINDS} value={kind} onChange={(next) => setQuery({ kind: next || null })} />
+    <label className="flex items-center gap-2 text-xs text-muted">Buy price
+      <select className="control px-2" value={budget} onChange={(event) => setQuery({ budget: event.target.value === DEFAULT_BUDGET ? null : event.target.value })}>
+        {BUDGETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label></>}>
+    {realm.status === "selection-required" ? <Notice>Pick your realm at the top to compare it with the others.</Notice>
+      : flips.failed || realm.status === "error" ? <Notice alert retry={flips.retry}>Flips did not load.</Notice>
+      : !rows ? <Notice>Comparing realms…</Notice>
+      : rows.length === 0 ? <Notice>No price gap is big enough with these choices.</Notice>
+      : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label="Price gaps between realms" tabIndex={0}>
+        <table className="grid-table sticky-head min-w-[1000px]">
+          <thead><tr>
+            <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+            {header("Item level", "itemLevel")}
+            <th scope="col">Buy on</th>{header("Buy at", "buyPrice")}
+            <th scope="col">Sell on</th>{header("Sell at", "sellPrice", "What sellers on a quarter of the realms ask or less, or the cheapest listing where you sell, whichever is lower.")}
+            {header("Cheapest there", "competing", "Lowest listing on the realm you sell on. Empty means nobody sells it there.")}
+            {header("Profit", "profit", "After the 5% auction cut.")}
+            {header("Return", "roi", "Profit against the gold you put in.")}
+            {header("Realms", "realms", "Realms that list this exact version now. More realms make the price more trustworthy.")}
+          </tr></thead>
+          <tbody>{rows.map((row) => <tr key={`${row.item.id}:${row.variantId}:${row.buyRealmId}`}>
+            <td className="max-w-96 min-w-64"><ItemLink item={row.pet ? { id: row.item.id, name: row.pet.name, icon: row.pet.icon, itemQuality: row.pet.quality } : row.item} href={`/items/${row.item.id}${from}&scope=eu${row.pet ? `&pet=${encodeURIComponent(row.pet.name)}` : ""}`}>
+              {row.pet?.level != null && <span className="flex-none text-xs text-muted">Level {row.pet.level} pet</span>}
+            </ItemLink></td>
+            <td className="num">{row.itemLevel ?? <span className="text-muted">–</span>}</td>
+            <td>{realmName(row.buyRealmId)}</td><td className="num font-medium"><Money value={row.buyPrice} /></td>
+            <td>{realmName(row.sellRealmId)}</td><td className="num"><Money value={row.sellPrice} /></td>
+            <td className="num text-muted"><Money value={row.competing} /></td>
+            <td className="num font-medium"><Money value={row.profit} signed /></td><td className="num">{percent(row.roi)}</td><td className="num">{row.realms}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+  </Page>;
 }

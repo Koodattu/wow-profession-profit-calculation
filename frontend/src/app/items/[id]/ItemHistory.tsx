@@ -1,7 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { formatPrice, type Item } from "@/lib/api";
+import Hint from "@/components/Hint";
+import { Notice } from "@/components/Panel";
+import { type Item } from "@/lib/api";
 import TimeRangeTabs from "@/app/TimeRangeTabs";
 import HistoryLineChart from "@/app/HistoryLineChart";
 import HistoryRecords, { type HistoryColumn } from "@/app/HistoryRecords";
@@ -10,11 +13,12 @@ import { formatHistoryTime, isDailyHistoryRange } from "@/lib/time-ranges";
 import { updateHistoryQuery, useHistoryRange } from "@/lib/history-view";
 import { useItemDetail } from "@/features/item-detail";
 import { useSelectedRealm } from "@/lib/selected-realm";
+import { formatPrice } from "@/lib/money";
 import styles from "./ItemMarket.module.css";
 
 const measures = {
   lowest: { key: "min_price", label: "Lowest listing", color: "var(--accent)" },
-  average: { key: "avg_price", label: "Quantity-weighted average", color: "var(--chart-secondary)", dash: "2 3" },
+  average: { key: "avg_price", label: "Weighted average", color: "var(--chart-secondary)", dash: "2 3" },
   median: { key: "median_price", label: "Median listing", color: "var(--foreground)", dash: "5 4" },
 } as const;
 type Measure = keyof typeof measures;
@@ -48,7 +52,7 @@ export default function ItemHistory({ item }: { item: Item }) {
     { key: "avg_price", label: "Weighted average", csvLabel: "weighted_average_copper", format: money },
     ...(!daily ? [{ key: "median_price", label: "Median", csvLabel: "median_copper", format: money }] : []),
     { key: "max_price", label: daily ? "Daily high" : "Highest", csvLabel: "highest_copper", format: money },
-    { key: "total_quantity", label: daily ? "Average units" : "Units available", csvLabel: daily ? "average_units_available" : "units_available" },
+    { key: "total_quantity", label: daily ? "Average listed" : "Listed", csvLabel: daily ? "average_units_available" : "units_available" },
     ...(daily ? [
       { key: "sample_count", label: "Samples", csvLabel: "sample_count" },
       { key: "average_is_exact", label: "Average precision", csvLabel: "average_is_exact", format: (value: string | number | boolean) => value ? "Exact" : "Approximate" },
@@ -60,61 +64,51 @@ export default function ItemHistory({ item }: { item: Item }) {
       ...(realmHistory && detail.connectedRealmId !== null ? { realm: String(detail.connectedRealmId) } : {}) });
   }
 
-  return <section className={styles.history} aria-label="Price history">
-    <div className={styles.historyHeader}>
-      <h2>Price history · {scope}</h2><TimeRangeTabs value={range} onChange={setRange} />
+  const chart = compare ? "Listing prices" : selectedMeasure.label;
+  return <section className="panel" aria-label="Price history">
+    <div className="panel-head">
+      <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${realmHistory ? " All versions of the item on this realm are combined." : ""}`}>Price history</Hint> · {scope}</h2>
+      {latest && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
+        <option value="lowest">Lowest listing</option><option value="average">Weighted average</option>
+        <option value="median">Median listing</option><option value="compare">Compare all</option>
+      </select>}
+      <TimeRangeTabs value={range} onChange={setRange} />
     </div>
-    {realmHistory && <p className={styles.footnote}>History combines all item versions on this realm. The filters in Buyout listings don’t apply here.</p>}
-    {detail.status === "selection-required" ? <div className={styles.empty}>Choose a realm in the navigation to view its price history.</div>
-      : detail.status === "error" ? <div className={styles.empty} role="alert"><p>Couldn’t load price history.</p><button type="button" className={`${styles.action} min-h-11`} onClick={detail.retry}>Retry history</button></div>
-      : detail.status === "loading" ? <div className={styles.empty} role="status">Loading price history…</div>
-      : <>
-        {detail.status === "refresh-error" && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm" role="alert">
-          <p className="text-negative">Couldn’t refresh. Showing previously loaded history.</p>
-          <button type="button" className={`${styles.action} min-h-11`} onClick={detail.retry}>Retry history</button>
+    {detail.status === "selection-required" ? <Notice>Pick a realm at the top to see its price history.</Notice>
+      : detail.status === "error" ? <div className={styles.empty} role="alert"><p>Price history did not load.</p><button type="button" className="button" onClick={detail.retry}>Retry history</button></div>
+      : detail.status === "loading" ? <div className="grid min-h-[34rem] place-items-center text-muted" role="status">Loading price history…</div>
+      : <div className="p-3">
+        {detail.status === "refresh-error" && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
+          <p className="text-negative">History did not refresh. Showing previously loaded history.</p>
+          <button type="button" className="button" onClick={detail.retry}>Retry history</button>
         </div>}
-        {latest && <>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <label className="flex flex-wrap items-center gap-3 text-sm text-muted">Price measure
-              <select value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)}
-                className="min-h-11 max-w-full rounded-lg border border-border bg-background px-3 text-foreground">
-                <option value="lowest">Lowest listing</option><option value="average">Weighted average</option>
-                <option value="median">Median listing</option><option value="compare">Compare prices</option>
-              </select>
-            </label>
-            <div className="flex flex-wrap gap-3">
-              <HistoryLink connectedRealmId={detail.connectedRealmId} />
-              <button type="button" className="min-h-11 px-2 text-sm text-accent hover:underline" onClick={detail.retry}>Refresh history</button>
-            </div>
-          </div>
-          <div className={styles.historyStats} role="region" aria-label="History summary">
-            <div><span>{currentOnly ? "Current quote" : daily ? "Latest daily value" : "Latest observation"} · {selectedMeasure.label.toLowerCase()}</span><strong>{latestValue === null ? "Unavailable" : formatPrice(latestValue)}</strong></div>
-            <div><span>First recorded in range</span><strong>{firstValue === null || prices.length < 2 ? "—" : formatPrice(firstValue)}</strong></div>
-            <div><span>Change · first to latest</span><strong>{change === null ? "—" : `${change > 0 ? "+" : ""}${formatPrice(change)}`}</strong>
-              {percent !== null && <small className="ml-2 text-muted">{percent > 0 ? "+" : ""}{percent.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%</small>}
-            </div>
-            <div><span>{daily ? "Latest average units available" : "Latest units available"}</span><strong>{latest.total_quantity?.toLocaleString() ?? "Unavailable"}</strong></div>
-          </div>
-          <p className="mb-4 text-xs leading-relaxed text-muted">
-            {currentOnly ? `Current quote observed ${formatHistoryTime(latest.time, "24h")}. No historical observations in this range.`
-              : `${prices.length.toLocaleString()} ${daily ? "daily summaries" : "hourly observations"} · ${formatHistoryTime(first!.time, range)}${prices.length > 1 ? ` to ${formatHistoryTime(latest.time, range)}` : ""}.`}
-            {daily ? " Daily dates are UTC." : ` Times: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}
-          </p>
-          {daily && prices.some((point) => point.average_is_exact === false) && <p className="mb-4 text-sm text-muted">Some daily averages are approximate because older observations lack exact value totals. See precision and sample counts in the observations.</p>}
-        </>}
+        {latest && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]" role="region" aria-label="History summary">
+          <Figure label={currentOnly ? "Now" : daily ? "Last day" : "Latest"}>{latestValue === null ? "No listings" : formatPrice(latestValue)}</Figure>
+          {change !== null && firstValue !== null && <>
+            <Figure label={`Since ${formatHistoryTime(first!.time, range)}`}>{formatPrice(firstValue)}</Figure>
+            <Figure label="Change">{change > 0 ? "+" : ""}{formatPrice(change)}{percent !== null && ` (${percent > 0 ? "+" : ""}${percent.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%)`}</Figure>
+          </>}
+          <Figure label={daily ? "Average listed" : "Listed"}>{latest.total_quantity?.toLocaleString("en-GB") ?? "Unknown"}</Figure>
+        </dl>}
         {prices.length > 1 && !currentOnly ? <>
           {measure === "median" && !compare && prices.every((point) => point.median_price === null)
-            ? <p className={styles.empty}>Median prices are unavailable in this range. Choose Lowest listing or Weighted average.</p>
-            : <HistoryLineChart range={range} data={chartData} series={selectedSeries} formatValue={formatPrice} title={compare ? "Listing prices · per item" : `${selectedMeasure.label} · per item`} />}
-          <div className="mt-5 border-t border-border pt-4">
-            <HistoryLineChart range={range} data={chartData} series={[{ key: "quantity", label: daily ? "Average units available" : "Units available", color: "var(--chart-secondary)", type: "bar" }]}
-              formatValue={(value) => Math.round(value).toLocaleString()} title={daily ? "Average listed supply · units" : "Listed supply · units"} compact />
+            ? <p className={styles.empty}>There are no median prices for this range. Pick another measure.</p>
+            : <HistoryLineChart key={`${range}:${measure}`} range={range} data={chartData} series={selectedSeries} formatValue={formatPrice} title={chart} pinSpikes />}
+          <div className="mt-3 border-t border-border pt-3">
+            <HistoryLineChart range={range} data={chartData} series={[{ key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
+              formatValue={(value) => Math.round(value).toLocaleString("en-GB")} title="Supply" compact />
           </div>
-          <p className={styles.footnote}>Listed prices and supply, not completed sales. Averages are weighted by listed quantity. Gaps have no recorded observation.{daily ? " Each daily low and high can occur at different times; available units are averaged across that day’s samples." : " Each hour shows its last recorded observation."}</p>
-        </> : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{realmHistory && !item.isReagent && !item.isCraftedOutput ? "We currently keep price history for profession items. This item’s current offers are available in Buyout listings." : "There aren’t enough historical observations in this time range. Try a longer range or check back after the next refresh."}</p></div>}
-        <HistoryRecords key={`${item.id}:${range}:${detail.connectedRealmId}`} rows={prices.map((point) => ({ ...point }))}
-          columns={columns} range={range} filename={`copper-item-${item.id}-${realmHistory ? detail.connectedRealmId : "eu"}-${range}`}
-          context={{ item_id: item.id, region: "eu", market: realmHistory ? "realm" : "commodity", connected_realm_id: detail.connectedRealmId ?? "", resolution: currentOnly ? "current" : daily ? "daily" : "hourly" }} />
-      </>}
+        </> : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{realmHistory && !item.isReagent && !item.isCraftedOutput ? "Price history is kept for profession items only. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
+        <div className="mt-3 flex flex-wrap items-start gap-x-5 border-t border-border pt-2 text-[13px]">
+          <HistoryRecords key={`${item.id}:${range}:${detail.connectedRealmId}`} rows={prices.map((point) => ({ ...point }))}
+            columns={columns} range={range} filename={`copper-item-${item.id}-${realmHistory ? detail.connectedRealmId : "eu"}-${range}`}
+            context={{ item_id: item.id, region: "eu", market: realmHistory ? "realm" : "commodity", connected_realm_id: detail.connectedRealmId ?? "", resolution: currentOnly ? "current" : daily ? "daily" : "hourly" }} />
+          <HistoryLink connectedRealmId={detail.connectedRealmId} />
+        </div>
+      </div>}
   </section>;
+}
+
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="flex gap-1.5"><dt className="text-muted">{label}</dt><dd className="font-medium">{children}</dd></div>;
 }

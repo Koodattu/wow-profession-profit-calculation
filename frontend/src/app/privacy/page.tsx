@@ -1,29 +1,22 @@
-export default function PrivacyPage() {
-  return (
-    <article className="mx-auto max-w-2xl">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">Policy</p>
-      <h1 className="text-3xl font-semibold tracking-tight">Privacy</h1>
+import type { Metadata } from "next";
 
-      <div className="mt-8 space-y-6 text-sm leading-7 text-muted">
-        <section>
-          <h2 className="font-semibold text-foreground">What Copper stores</h2>
-          <p className="mt-2">
-            Copper does not require a user account. Your craft plan, connected-realm and profession-tool preferences are stored in your browser. They are not part of the
-            auction database.
-          </p>
-        </section>
-        <section>
-          <h2 className="font-semibold text-foreground">Request logs</h2>
-          <p className="mt-2">The deployment platform may retain standard technical request logs for reliability, security, and abuse prevention.</p>
-        </section>
-        <section>
-          <h2 className="font-semibold text-foreground">Market data</h2>
-          <p className="mt-2">
-            Auction, realm, and item data comes from Blizzard&apos;s Developer APIs and is presented on an as-is basis. Copper does not collect character or player
-            profile data.
-          </p>
-        </section>
-      </div>
-    </article>
-  );
+export const metadata: Metadata = { title: "About and privacy" };
+
+export default function PrivacyPage() {
+  return <article className="panel mx-auto max-w-2xl space-y-5 p-6 leading-6 [&_h2]:font-title [&_h2]:text-lg [&_p]:mt-1 [&_p]:text-muted">
+    <h1 className="page-title">About and privacy</h1>
+    <section>
+      <h2>Where prices come from</h2>
+      <p>Copper reads the EU auction houses through Blizzard’s official game data service once an hour. Prices can be up to an hour or so old, and a listing may already be gone.</p>
+      <p>Copper is not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft and its icons belong to Blizzard Entertainment. Item tooltips and icons are served by Wowhead.</p>
+    </section>
+    <section>
+      <h2>What stays in your browser</h2>
+      <p>There are no accounts. Your realm, watchlist and craft plan are stored only in this browser, and clearing its data removes them. Copper does not collect character or player data.</p>
+    </section>
+    <section>
+      <h2>Request logs</h2>
+      <p>The server may keep standard technical logs of requests for reliability, security and abuse prevention.</p>
+    </section>
+  </article>;
 }

@@ -2,23 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import ItemIcon from "@/components/ItemIcon";
+import { useWatchlistPrices } from "@/features/watchlist-prices";
 
 const sections = [
-  { href: "/items", label: "Market", paths: ["/items"] },
-  { href: "/professions", label: "Professions", paths: ["/professions", "/recipes"] },
-  { href: "/flipping", label: "Realms", paths: ["/flipping"] },
-  { href: "/craft-plan", label: "Craft plan", paths: ["/craft-plan"] },
+  { href: "/items", label: "Market", icon: "inv_misc_coin_02", paths: ["/items"] },
+  { href: "/flipping", label: "Flips", icon: "achievement_guildperk_cashflow_rank2", paths: ["/flipping"] },
+  { href: "/timing", label: "Timing", icon: "inv_misc_pocketwatch_01", paths: ["/timing"] },
+  { href: "/professions", label: "Crafting", icon: "trade_blacksmithing", paths: ["/professions", "/recipes"] },
+  { href: "/craft-plan", label: "Craft plan", icon: "inv_misc_note_01", paths: ["/craft-plan"] },
+  { href: "/watchlist", label: "Watchlist", icon: "inv_misc_spyglass_03", paths: ["/watchlist"] },
 ];
 
 export default function PrimaryNav() {
   const pathname = usePathname();
-  return <nav aria-label="Primary navigation"
-    className="order-3 flex w-full flex-wrap items-center gap-1 sm:order-none sm:min-w-0 sm:flex-1 sm:flex-nowrap sm:overflow-x-auto">
-    {sections.map(({ href, label, paths }) => {
+  const { rows } = useWatchlistPrices();
+  const reached = rows.filter((row) => row.reached).length;
+  return <nav aria-label="Primary navigation" className="tabs order-3 w-full lg:order-none lg:w-auto lg:flex-none lg:self-end lg:overflow-visible">
+    {sections.map(({ href, label, icon, paths }) => {
       const active = paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
       return <Link key={href} href={href} aria-current={active ? pathname === href ? "page" : "location" : undefined}
-        className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm transition-colors hover:bg-card-hover hover:text-foreground ${active ? "bg-card-hover font-medium text-accent" : "text-muted"}`}>
-        {label}
+        className="tab">
+        <ItemIcon icon={icon} size={20} />{label}
+        {href === "/watchlist" && reached > 0 && <span className="rounded-full bg-positive px-1.5 text-[11px] font-semibold leading-4 text-background" aria-label={`${reached} at target price`}>{reached}</span>}
       </Link>;
     })}
   </nav>;
