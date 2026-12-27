@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ItemIcon from "@/components/ItemIcon";
 import { Rank } from "@/components/ItemLink";
+import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import { fetchSearch, type SearchResult } from "@/lib/api";
 import { professionIcon, professionShortName } from "@/lib/game-icons";
@@ -84,11 +85,11 @@ export default function GlobalSearch() {
         className={`flex min-h-8 cursor-pointer items-center gap-2 px-3 py-1 text-[13px] pointer-coarse:min-h-11 ${index === active ? "bg-card-hover" : ""}`}>
         {item ? <>
           <ItemIcon icon={item.icon} quality={item.itemQuality} />
-          <span className={`min-w-0 truncate ${getItemQualityClass(item.itemQuality)}`}>{item.name}</span><Rank value={item.qualityRank} />
+          <span className={`min-w-0 ${getItemQualityClass(item.itemQuality)}`}><ItemName>{item.name}</ItemName></span><Rank value={item.qualityRank} />
           <span className="ml-auto pl-3 text-xs"><Money value={item.price} /></span>
         </> : recipe && <>
           <ItemIcon icon={recipe.icon} fallback={professionIcon(recipe.professionName)} />
-          <span className="min-w-0 truncate">{recipe.name}</span>
+          <span className="min-w-0"><ItemName>{recipe.name}</ItemName></span>
           <span className="ml-auto pl-3 text-xs text-muted">{professionShortName(recipe.professionName)} recipe</span>
         </>}
       </li>)}

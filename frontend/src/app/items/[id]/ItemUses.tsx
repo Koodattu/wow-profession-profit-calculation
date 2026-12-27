@@ -1,4 +1,5 @@
 import ItemIcon from "@/components/ItemIcon";
+import ItemName from "@/components/ItemName";
 import Panel from "@/components/Panel";
 import WowheadLink from "@/app/WowheadLink";
 import type { ItemInsights, RecipeLink } from "@/lib/api";
@@ -17,8 +18,8 @@ function Recipes({ recipes }: { recipes: RecipeLink[] }) {
   return <ul className="scroll-area max-h-[560px] py-1">
     {recipes.map((recipe) => <li key={recipe.recipeId} className="link-row flex min-h-8 items-center gap-2 px-2.5 text-[13px] pointer-coarse:min-h-11">
       <ItemIcon icon={recipe.icon} quality={recipe.itemQuality} size={20} fallback={professionIcon(recipe.professionName)} />
-      <WowheadLink href={`/recipes/${recipe.recipeId}`} type="spell" id={recipe.recipeId} className={`row-link min-w-0 truncate ${getItemQualityClass(recipe.itemQuality)}`}>{recipe.recipeName}</WowheadLink>
-      <span className="ml-auto text-xs text-muted">{professionShortName(recipe.professionName)}</span>
+      <WowheadLink href={`/recipes/${recipe.recipeId}`} type="spell" id={recipe.recipeId} className={`row-link min-w-0 ${getItemQualityClass(recipe.itemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
+      <span className="ml-auto flex-none text-xs text-muted">{professionShortName(recipe.professionName)}</span>
     </li>)}
   </ul>;
 }

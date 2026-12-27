@@ -8,6 +8,7 @@ import Change from "@/components/Change";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { RankedText } from "@/components/ItemLink";
+import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import { Notice } from "@/components/Panel";
 import Segmented from "@/components/Segmented";
@@ -141,7 +142,7 @@ function RecipeRow({ recipe, href, fallbackIcon }: { recipe: ProfessionRecipeCos
   const quantity = product?.outputQuantity ?? 1;
   const name = <th scope="row" className="sticky left-0 z-1 max-w-72 bg-card max-sm:max-w-44">
     <span className="flex items-center gap-2"><ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} fallback={fallbackIcon} />
-      <WowheadLink href={href} type="spell" id={recipe.recipeId} className={`row-link min-w-0 truncate ${getItemQualityClass(product?.outputItemQuality)}`}>{recipe.recipeName}</WowheadLink>
+      <WowheadLink href={href} type="spell" id={recipe.recipeId} className={`row-link min-w-0 ${getItemQualityClass(product?.outputItemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
       {quantity > 1 && <span className="text-xs text-muted">×{quantity}</span>}</span>
   </th>;
   if (projection.kind === "salvage") return <tr>{name}<td colSpan={COLUMN_COUNT - 1} className="border-l border-border/60">

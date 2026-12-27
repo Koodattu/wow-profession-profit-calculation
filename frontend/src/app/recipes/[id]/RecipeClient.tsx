@@ -9,6 +9,7 @@ import Change from "@/components/Change";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { Rank, RankedText } from "@/components/ItemLink";
+import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import Sparkline from "@/components/Sparkline";
 import { formatPrice } from "@/lib/money";
@@ -137,7 +138,7 @@ function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }:
         <tbody>
           {cost.reagents.map((reagent) => <tr key={reagent.slotIndex}>
             <td className="fill"><span className="flex items-center gap-2"><ItemIcon icon={reagent.icon} quality={reagent.itemQuality} />
-              <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 truncate ${getItemQualityClass(reagent.itemQuality)}`}>{reagent.itemName}</WowheadLink><Rank value={reagent.qualityRank} /></span></td>
+              <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 ${getItemQualityClass(reagent.itemQuality)}`}><ItemName>{reagent.itemName}</ItemName></WowheadLink><Rank value={reagent.qualityRank} /></span></td>
             <td className="num">{reagent.quantity}</td>
             <td className="num text-muted"><Money value={reagent.unitPrice} /></td>
             <td className="num"><Money value={reagent.totalPrice} /></td>
@@ -147,7 +148,7 @@ function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }:
           <tr><td colSpan={3}>Materials</td><td className="num"><Money value={cost.totalCost} /></td></tr>
           <tr>
             <td className="fill" colSpan={3}>{scenario.outputItemName ? <span className="flex items-center gap-2 font-normal"><ItemIcon icon={scenario.outputIcon} quality={scenario.outputItemQuality} />
-              <WowheadLink href={`/items/${scenario.outputItemId}?${itemLinkQuery}`} type="item" id={scenario.outputItemId!} className={`row-link min-w-0 truncate ${getItemQualityClass(scenario.outputItemQuality)}`}>{scenario.outputItemName}</WowheadLink>
+              <WowheadLink href={`/items/${scenario.outputItemId}?${itemLinkQuery}`} type="item" id={scenario.outputItemId!} className={`row-link min-w-0 ${getItemQualityClass(scenario.outputItemQuality)}`}><ItemName>{scenario.outputItemName}</ItemName></WowheadLink>
               {outputQuantity > 1 && <span className="text-muted">×{outputQuantity}</span>}</span> : <span className="font-normal text-muted">Unknown result</span>}</td>
             <td className="num">{outputTotalPrice == null ? <span className="font-normal text-muted">Not listed</span> : <Money value={outputTotalPrice} />}</td>
           </tr>

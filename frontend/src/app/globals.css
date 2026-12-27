@@ -101,6 +101,12 @@ p {
     object-fit: cover;
   }
 
+  /* The start gives way first. In very narrow columns the end loses its first letters, never its last. */
+  .item-name { display: flex; min-width: 0; white-space: nowrap; }
+  .item-name > span { overflow: hidden; }
+  .item-name > :first-child { flex: 0 9999 auto; min-width: 2.6em; margin-right: 0.27em; text-overflow: ellipsis; }
+  .item-name > :last-child { display: flex; min-width: 0; justify-content: flex-end; }
+
   /* The mark is small inside its transparent square, so the square may overlap its neighbours. */
   .rank { display: inline-block; flex: none; max-width: none; margin: -4px; vertical-align: middle; }
 

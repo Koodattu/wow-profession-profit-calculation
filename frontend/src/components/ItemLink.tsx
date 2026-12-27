@@ -1,6 +1,7 @@
 import WowheadLink from "@/app/WowheadLink";
 import { getItemQualityClass } from "@/lib/item-quality";
 import ItemIcon from "./ItemIcon";
+import ItemName from "./ItemName";
 
 export interface ItemIdentity {
   id: number;
@@ -23,7 +24,7 @@ export function RankedText({ children }: { children: string }) {
 export default function ItemLink({ item, href, size, children }: { item: ItemIdentity; href?: string; size?: number; children?: React.ReactNode }) {
   return <span className="flex min-w-0 items-center gap-2">
     <ItemIcon icon={item.icon} quality={item.itemQuality} size={size} />
-    <WowheadLink href={href ?? `/items/${item.id}`} type="item" id={item.id} className={`row-link min-w-0 truncate ${getItemQualityClass(item.itemQuality)}`}>{item.name}</WowheadLink>
+    <WowheadLink href={href ?? `/items/${item.id}`} type="item" id={item.id} className={`row-link min-w-0 ${getItemQualityClass(item.itemQuality)}`}><ItemName>{item.name}</ItemName></WowheadLink>
     <Rank value={item.qualityRank} />
     {children}
   </span>;

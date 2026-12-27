@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { Rank, RankedText } from "@/components/ItemLink";
+import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import { Notice } from "@/components/Panel";
 import { craftPlan, planEntryKey, useCraftPlan, validCraftCount, MAX_CRAFTS, type CraftPlanEntry } from "@/lib/craft-plan";
@@ -104,7 +105,7 @@ export default function CraftPlanClient() {
                   return <tr key={key} aria-label={`${name} (${label}) estimates`}>
                     <td className="fill min-w-48"><span className="flex items-center gap-2 py-1">
                       <ItemIcon icon={choice?.scenario.outputIcon} quality={choice?.scenario.outputItemQuality} fallback={recipe ? professionIcon(recipe.professionName) : undefined} size={28} />
-                      <span className="min-w-0"><Link href={`/recipes/${entry.recipeId}?from=${encodeURIComponent("/craft-plan#plan-recipes")}`} className={`row-link block truncate ${getItemQualityClass(choice?.scenario.outputItemQuality)}`}>{name}</Link>
+                      <span className="min-w-0"><Link href={`/recipes/${entry.recipeId}?from=${encodeURIComponent("/craft-plan#plan-recipes")}`} className={`row-link block ${getItemQualityClass(choice?.scenario.outputItemQuality)}`}><ItemName>{name}</ItemName></Link>
                         <span className="block text-xs text-muted">{choice || !prices.recipes ? <RankedText>{label}</RankedText> : "No longer available. Remove it or pick another scenario."}</span></span>
                     </span></td>
                     <td><QuantityInput crafts={entry.crafts} label={`Crafts for ${name} (${label})`} onChange={(count) => craftPlan.update(key, count)} /></td>
@@ -132,7 +133,7 @@ export default function CraftPlanClient() {
               {valuation.materials.map((material) => <li key={material.itemId} className="link-row flex min-h-8 items-center gap-2 px-3 text-[13px] pointer-coarse:min-h-11">
                 <span className="min-w-12 flex-none text-right font-medium">{material.quantity.toLocaleString("en-GB")}</span>
                 <ItemIcon icon={material.icon} quality={material.itemQuality} />
-                <WowheadLink type="item" id={material.itemId} href={`/items/${material.itemId}?from=${encodeURIComponent("/craft-plan#plan-shopping")}`} className={`row-link min-w-0 truncate ${getItemQualityClass(material.itemQuality)}`}>{material.itemName}</WowheadLink>
+                <WowheadLink type="item" id={material.itemId} href={`/items/${material.itemId}?from=${encodeURIComponent("/craft-plan#plan-shopping")}`} className={`row-link min-w-0 ${getItemQualityClass(material.itemQuality)}`}><ItemName>{material.itemName}</ItemName></WowheadLink>
                 <Rank value={material.qualityRank} />
                 <span className="ml-auto pl-3">{material.totalPrice === null ? <span className="text-muted">Not for sale</span> : <Money value={material.totalPrice} />}</span>
               </li>)}
