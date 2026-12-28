@@ -11,7 +11,7 @@ import { Notice } from "@/components/Panel";
 import Segmented from "@/components/Segmented";
 import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
 import Sparkline, { hasShape } from "@/components/Sparkline";
-import { fetchMarketTotals, type MarketPoint, type MarketType } from "@/lib/api";
+import { fetchMarketTotals, fetchTokenHistory, type MarketPoint, type MarketType } from "@/lib/api";
 import { FOREVER } from "@/lib/game";
 import { RARITY_OPTIONS } from "@/lib/market-filters";
 import { compactGold } from "@/lib/money";
@@ -112,13 +112,16 @@ function Types({ types, category, subcategory, onSelect }: { types: MarketType[]
 const VALUE = { key: "value", label: "Listed value", color: "var(--accent)" } as const;
 const TRADED = { key: "traded", label: "Gold traded a day", color: "var(--chart-secondary)", type: "bar" } as const;
 const UNITS = [{ key: "units", label: "Units listed", color: "var(--muted)", type: "bar" as const }];
+const TOKEN = [{ key: "price", label: "WoW Token", color: "var(--accent)" }];
 const ITEMS = [{ key: "items", label: "Items listed", color: "var(--accent)" }];
 
 function Charts({ points, name, market, category, subcategory, rarity }: { points: MarketPoint[]; name?: string; market: Market; category?: string; subcategory?: string; rarity: string }) {
   const [span, setSpan] = useState<Span>("all");
   const title = name === "unknown" ? "Unknown" : name ?? (market === "all" ? "Whole market" : MARKETS.find(([key]) => key === market)![1]);
   const last = points.at(-1);
+  const token = useApi(FOREVER || category !== undefined || rarity ? null : "token", fetchTokenHistory);
   const from = span === "all" || !last ? -Infinity : Date.parse(last.day) - Number(span) * DAY_MS;
+  const tokens = (token.data ?? []).filter((point) => Date.parse(point.time) >= from);
   const data = points.filter((point) => Date.parse(point.day) >= from).map(({ day, ...point }) => ({ time: day, ...point }));
   const filters = new URLSearchParams({ ...(market === "all" ? {} : { type: market }), ...(category ? { category } : {}), ...(subcategory ? { subcategory } : {}), ...(rarity ? { rarity } : {}) });
   const withTraded = data.filter((point) => point.traded !== null).length > 1;
@@ -138,6 +141,7 @@ function Charts({ points, name, market, category, subcategory, rarity }: { point
         <HistoryLineChart range="6m" data={data} title={withTraded ? "Gold" : "Listed value"} formatValue={gold} series={withTraded ? [TRADED, VALUE] : [VALUE]} />
         <HistoryLineChart range="6m" data={data} title="Units listed" formatValue={(value) => compactGold(value * 10_000)} series={UNITS} />
         <HistoryLineChart range="6m" data={data} title="Items listed" formatValue={whole} series={ITEMS} />
+        {tokens.length > 1 && <div className="xl:col-span-2"><HistoryLineChart pinSpikes range={Date.parse(tokens.at(-1)!.time) - Date.parse(tokens[0].time) > 14 * DAY_MS ? "6m" : "14d"} data={tokens} title="WoW Token" formatValue={gold} series={TOKEN} /></div>}
       </div>}
     </div>
   </section>;

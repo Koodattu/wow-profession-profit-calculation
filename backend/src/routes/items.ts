@@ -8,8 +8,12 @@ import { getItemMarketHistory, isHistoryRange, type MarketHistoryType } from "..
 import { getItemInsights } from "../services/item-insights";
 import { withIcon } from "../services/item-summaries";
 import { getGearListings, getGearVariants } from "../services/gear-market";
-import { getObservation } from "../services/market-analytics";
+import { getMarketAnalytics, getObservation } from "../services/market-analytics";
+import { getSales } from "../services/sales";
 import { getListedPets } from "../services/pet-market";
+import { getCommodityDepths } from "../services/commodity-depth";
+import { ACTIVE_REGIONS, REGIONS } from "../config/regions";
+import { game } from "../config/game";
 import { isDatabaseId, requestRegion } from "./validation";
 
 const itemRoutes = new Hono();
@@ -39,6 +43,44 @@ itemRoutes.get("/pets", async (c) => {
   } catch (error) {
     console.error("[Items] Error loading pets:", error);
     return c.json({ error: "Could not load pets" }, 500);
+  }
+});
+
+// ─── GET /depth — What several units really cost ───────────────────
+
+itemRoutes.get("/depth", async (c) => {
+  const ids = [...new Set((c.req.query("ids") ?? "").split(",").map(Number))];
+  if (ids.length > 200 || !ids.every(isDatabaseId)) return c.json({ error: "Provide between 1 and 200 valid item IDs" }, 400);
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  try {
+    const depth = await getCommodityDepths(region);
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ observedAt: depth?.observedAt ?? null, items: Object.fromEntries(ids.flatMap((id) => { const known = depth?.depths.get(id); return known ? [[id, known]] : []; })) });
+  } catch (error) {
+    console.error("[Items] Error loading listings by price:", error);
+    return c.json({ error: "Could not load listings" }, 500);
+  }
+});
+
+// ─── GET /:itemId/houses — One item in every Forever auction house ──
+
+itemRoutes.get("/:itemId/houses", async (c) => {
+  const itemId = Number(c.req.param("itemId"));
+  if (!isDatabaseId(itemId)) return c.json({ error: "Invalid item ID" }, 400);
+  if (game.id !== "forever") return c.json({ error: "Only WoW Forever has separate auction houses" }, 404);
+  try {
+    const houses = await Promise.all(ACTIVE_REGIONS.map(async (id) => {
+      const [analytics, sales] = await Promise.all([getMarketAnalytics(id), getSales(id)]);
+      const stats = analytics?.stats.get(itemId);
+      return { id, name: REGIONS[id]!.name, price: stats?.price ?? null, typical: stats?.typical ?? null, quantity: stats?.quantity ?? 0,
+        soldPerDay: sales.items.get(itemId)?.soldPerDay ?? stats?.movedPerDay ?? null };
+    }));
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json(houses);
+  } catch (error) {
+    console.error(`[Items] Error comparing houses for item ${itemId}:`, error);
+    return c.json({ error: "Could not load the other auction houses" }, 500);
   }
 });
 

@@ -44,6 +44,26 @@ _Avoid_: Success rate, demand
 The random suffix of a piece of gear, such as "of the Bear". Two endings of one item are different versions with their own price and Sell Rate.
 _Avoid_: Enchantment, bonus
 
+**Bulk Price**:
+What a number of units costs when the cheapest listings are bought first. A vendor's price is its ceiling.
+_Avoid_: Total price, average price
+
+**Concentration Cost**:
+Points that raise one craft from rank 1 to rank 2, by the share of the recipe's difficulty that the crafter's skill covers. Before anything Ingenuity gives back.
+_Avoid_: Concentration price
+
+**Habit**:
+A weekday or server hour at which one commodity was cheap or dear week after week. Missing when its weeks disagree.
+_Avoid_: Trend, forecast
+
+**Own Realms** (Retail):
+Connected realms the visitor starred because they play there. Stored in the browser and separate from the selected realm.
+_Avoid_: Favourites
+
+**Disenchant Value** (WoW Forever):
+The average worth of the materials an item disenchants into, after the auction cut. An estimate, since Blizzard does not publish the chances.
+_Avoid_: Disenchant price
+
 **Market Day**:
 The usual lowest price, average units listed and units sold of every item in one region, market and UTC day. Kept for good.
 _Avoid_: Snapshot, rollup

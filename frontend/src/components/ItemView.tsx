@@ -9,6 +9,8 @@ import { FOREVER, type WowheadType } from "@/lib/game";
 import { useSelectedRealm } from "@/lib/selected-realm";
 import type { HistoryRange } from "@/lib/time-ranges";
 import { useApi } from "@/lib/use-api";
+import BulkPrices from "./BulkPrices";
+import HousePrices from "./HousePrices";
 import Crafting, { type Craft } from "./Crafting";
 import { DetailPage } from "./Detail";
 import MaterialPrices from "./MaterialPrices";
@@ -52,9 +54,11 @@ export default function ItemView({ item, insights, craft, range, itemLinkQuery, 
   const own = local && here.data && !here.loading ? { realm: local.label, price: here.data.items[0]?.realmLatestPrice?.minPrice ?? null } : undefined;
   const side = <>
     {listed && <GearMarket key={item.id} item={item} initialScope={scope} />}
-    {uses && <ItemUses insights={uses} />}
+    {item?.marketType === "commodity" && <BulkPrices key={item.id} itemId={item.id} vendorPrice={insights?.vendorBuy ?? null} />}
+    {FOREVER && item && <HousePrices key={`houses:${item.id}`} itemId={item.id} />}
+    {item && uses && <ItemUses itemId={item.id} insights={uses} />}
   </>;
-  const hasSide = listed || !!uses && uses.craftedBy.length + uses.usedIn.length > 0;
+  const hasSide = !!item?.marketType || !!uses && uses.craftedBy.length + uses.usedIn.length > 0;
   return <DetailPage {...frame} meta={meta} card={<>{insights && <PriceFacts insights={insights} own={own} />}{card}</>}
     actions={item && <WatchButton itemId={item.id} name={item.name} labelled />}
     left={crafting && <Crafting craft={craft} itemLinkQuery={itemLinkQuery} />} side={hasSide && side}>

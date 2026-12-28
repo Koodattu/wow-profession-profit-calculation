@@ -79,7 +79,9 @@ export interface RealmFlipQuery {
   connectedRealmId: number;
   /** Changes whenever realm prices were refreshed. */
   observationKey: string;
-  direction: "to" | "from";
+  /** Buy anywhere for this realm, sell anywhere from it, or trade only between `ownRealmIds`. */
+  direction: "to" | "from" | "between";
+  ownRealmIds?: number[];
   kind?: FlipKind;
   sales: RegionSales;
 }
@@ -104,15 +106,22 @@ export function getVariantMarkets(regionId: string, observationKey: string): Pro
  */
 export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCandidate[]> {
   const { regionId, connectedRealmId, direction } = query;
-  const [markets, local] = await Promise.all([getVariantMarkets(regionId, query.observationKey), db.execute<{ item_id: number; variant_id: number; price: string }>(sql`
-    SELECT item_id, variant_id, min_buyout AS price FROM realm_latest WHERE region_id = ${regionId} AND connected_realm_id = ${connectedRealmId}
-  `)]);
-  const here = new Map(local.map((row) => [`${row.item_id}:${row.variant_id}`, Number(row.price)]));
+  const own = direction === "between" ? query.ownRealmIds ?? [] : [connectedRealmId];
+  const [markets, local] = await Promise.all([getVariantMarkets(regionId, query.observationKey), own.length ? db.execute<{ item_id: number; variant_id: number; realm_id: number; price: string }>(sql`
+    SELECT item_id, variant_id, connected_realm_id AS realm_id, min_buyout AS price FROM realm_latest
+    WHERE region_id = ${regionId} AND connected_realm_id IN (${sql.join(own.map((id) => sql`${id}`), sql`, `)})
+  `) : []]);
+  const here = new Map<string, Map<number, number>>();
+  for (const row of local) {
+    const key = `${row.item_id}:${row.variant_id}`;
+    here.set(key, (here.get(key) ?? new Map<number, number>()).set(row.realm_id, Number(row.price)));
+  }
   const flips: RealmFlipCandidate[] = [];
   for (const { itemId, variantId, realms, usual, cheapest } of markets) {
     if (query.kind && kindOf(itemId) !== query.kind) continue;
-    const price = here.get(`${itemId}:${variantId}`) ?? null;
-    const trade = direction === "to"
+    const listed = here.get(`${itemId}:${variantId}`);
+    const price = listed?.get(connectedRealmId) ?? null;
+    const trade = direction === "between" ? tradeBetween(own, listed, usual) : direction === "to"
       ? cheapest.realmId === connectedRealmId ? null : { buyRealmId: cheapest.realmId, buyPrice: cheapest.price, sellRealmId: connectedRealmId, sellPrice: Math.min(price ?? usual, usual), competing: price }
       : price === null ? null : { buyRealmId: connectedRealmId, buyPrice: price, sellRealmId: null, sellPrice: usual, competing: usual };
     if (!trade) continue;
@@ -122,6 +131,16 @@ export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCa
   }
   const expected = (flip: RealmFlipCandidate) => flip.profit * sellChance(flip.itemId, query.sales);
   return flips.sort((a, b) => expected(b) - expected(a) || b.profit - a.profit);
+}
+
+/** Buys on the cheapest of some realms and sells on the one of the others that pays most. */
+export function tradeBetween(realmIds: readonly number[], listed: ReadonlyMap<number, number> | undefined, usual: number) {
+  if (!listed) return null;
+  const [buyRealmId, buyPrice] = [...listed].reduce((best, entry) => (entry[1] < best[1] ? entry : best));
+  const markets = realmIds.filter((id) => id !== buyRealmId).map((id) => ({ id, competing: listed.get(id) ?? null }));
+  if (!markets.length) return null;
+  const sell = markets.reduce((best, entry) => ((entry.competing ?? Infinity) > (best.competing ?? Infinity) ? entry : best));
+  return { buyRealmId, buyPrice, sellRealmId: sell.id, sellPrice: Math.min(sell.competing ?? usual, usual), competing: sell.competing };
 }
 
 export async function describeVariants(flips: RealmFlipCandidate[]): Promise<RealmFlip[]> {

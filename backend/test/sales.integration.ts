@@ -65,6 +65,9 @@ test("listings that end between two refreshes are counted once as sold, expired 
     { item_id: HERB, version: 0, sold: 8, expired: 5, cancelled: 10, value: 400 },
   ];
   expect([...await outcomes()]).toEqual(expected);
+  // What is listed now, by price.
+  const depth = await (await app.request(`/api/items/depth?region=${REGION}&ids=${HERB},${GLOVES}`)).json() as { items: Record<string, unknown> };
+  expect(depth.items).toEqual({ [HERB]: { levels: [[50, 12], [95, 10]], listed: 22 } });
   // The same picture read again is not a new hour.
   await observe(1, [...second[0]], [...second[1]]);
   expect([...await outcomes()]).toEqual(expected);

@@ -148,6 +148,13 @@
       "when": 1798470832759,
       "tag": "0020_counted_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798472295013,
+      "tag": "0021_token_prices",
+      "breakpoints": true
     }
   ]
 }

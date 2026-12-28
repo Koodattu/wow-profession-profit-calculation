@@ -72,6 +72,8 @@ export const watchlist = {
     if (!watched && state.items.length >= MAX_WATCHED) return;
     save(watched ? state.items.filter((item) => watchKey(item) !== key) : [...state.items, { itemId, pet, target: null }]);
   },
+  /** Adds items from another device. An item that is already here takes the new prices. */
+  merge(values: readonly unknown[]): void { save(cleanWatched([...state.items, ...values])); },
   setPrices(key: string, prices: Partial<Pick<WatchedItem, "target" | "sellAt">>): void {
     save(state.items.map((item) => (watchKey(item) === key ? { ...item, ...prices } : item)));
   },

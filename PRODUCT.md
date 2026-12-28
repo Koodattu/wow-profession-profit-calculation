@@ -12,7 +12,7 @@ web
 
 ## Users and purpose
 
-EU Retail players looking for auction house deals, comparing prices and planning profession crafts. Copper helps them see what moved, what is cheap or dear against its usual price, when markets are busy, what is worth crafting, and prepare materials before returning to the game. It does not know their character's skills, inventory, concentration or actual sales.
+EU Retail players looking for auction house deals, comparing prices and planning profession crafts. Copper helps them see what moved, what is cheap or dear against its usual price, when markets are busy, what is worth crafting, and prepare materials before returning to the game. It does not know their character's skills, inventory or actual sales. Visitors can enter the skill for a recipe and the materials they own, which stay in the browser.
 
 ## Positioning
 
@@ -33,7 +33,7 @@ Quiet, precise, practical. Warm dark surfaces with copper actions, Geist for tex
 
 ## Anti-references
 
-Avoid addon configuration panels requiring character information Copper does not have, promotional landing-page layouts, and a forest of equally prominent cards. Do not imply guaranteed profit or crafting feasibility.
+Avoid configuration panels that ask for character information before showing anything useful, promotional landing-page layouts, and a forest of equally prominent cards. Do not imply guaranteed profit or crafting feasibility.
 
 ## Accessibility and inclusion
 

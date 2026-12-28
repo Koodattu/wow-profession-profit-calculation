@@ -40,6 +40,8 @@ beforeEach(async () => {
     if (url.pathname === "/api/items/21") return Response.json(potion);
     // Newest first, as the server sends them.
     if (url.pathname.endsWith("/prices")) return Response.json([20000, 18000, 17000, 16000, 14000, 10000].map((min_price, index) => ({ time: hours[index], resolution: "hourly", min_price, avg_price: min_price, median_price: min_price, total_quantity: 9 })));
+    if (url.pathname === "/api/items/depth") return Response.json({ observedAt: null, items: { 21: { levels: [[20000, 5], [24000, 10]], listed: 15 } } });
+    if (url.pathname === "/api/crafting/uses/21") return Response.json([{ item: potion, recipeId: 102, recipeName: "Cauldron", professionName: "Alchemy", quantity: 1, worth: 35000, soldPerDay: 3 }]);
     if (url.pathname === "/api/items/21/insights") return Response.json({ stats: null, sales: { soldPerDay: 40, sellRate: null, hours: null }, reversion: null, vendorSell: null, vendorBuy: null, ranks: [],
       craftedBy: [{ recipeId: 101, recipeName: "Five potions", professionName: "Alchemy", outputItemId: 21, itemQuality: 1 }],
       usedIn: [{ recipeId: 102, recipeName: "Cauldron", professionName: "Alchemy", outputItemId: 22, itemQuality: 1 }] });
@@ -82,6 +84,10 @@ test("a recipe adds up from materials to profit, beside what each material cost 
   expect(screen.getByRole("link", { name: "Cauldron" })).toHaveAttribute("href", "/recipes/102");
   expect(screen.queryByText("Crafted by")).toBeNull();
   expect(await screen.findByText("Materials for one")).toBeVisible();
+  // Five at 2g and five at 2g 40s.
+  expect(within(await screen.findByRole("table", { name: "Price by amount" })).getAllByRole("row")[1].textContent).toBe("102g 20s22g");
+  expect(await screen.findByText("Worth each")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Cauldron" }).closest("li")).toHaveTextContent("3g 50s");
 });
 
 test("the page of a crafted item shows the same crafting, prices and uses as the page of its recipe", async () => {
@@ -95,7 +101,7 @@ test("the page of a crafted item shows the same crafting, prices and uses as the
   };
   const recipePage = render(<RecipeDetailClient recipeId={101} />);
   const expected = await outline();
-  expect(expected).toEqual(["Crafting", "Price history · EU commodities", "Lowest listing", "Material prices", "Used in 1 recipe"]);
+  expect(expected).toEqual(["Crafting", "Price history · EU commodities", "Lowest listing", "Material prices", "Buying several", "Used in 1 recipe"]);
   recipePage.unmount();
   render(<ItemDetailClient item={potion} />);
   expect(await outline()).toEqual(expected);

@@ -2,6 +2,8 @@
 const ZONE = "Europe/Paris";
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+/** 7 is "07:00". */
+export const hourText = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const RESET_DAY = 2;
 const RESET_HOUR = 5;
 

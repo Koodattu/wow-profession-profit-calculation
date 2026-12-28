@@ -4,17 +4,20 @@ import Link from "next/link";
 import { useState } from "react";
 import WowheadLink from "@/app/WowheadLink";
 import { useRecipeValuation } from "@/features/recipe-valuation";
-import { netProfit, type RankScenario } from "@/lib/api";
+import { netProfit, type Concentration, type RankScenario, type RecipeTraining } from "@/lib/api";
 import { craftPlan, MAX_CRAFTS, useCraftPlan, validCraftCount } from "@/lib/craft-plan";
+import { concentrationCost, craftingSkill, USUAL_SKILL } from "@/lib/concentration";
 import { FOREVER } from "@/lib/game";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { formatPrice } from "@/lib/money";
+import { SOLD_TIP, soldText } from "@/lib/sales";
 import { projectRecipeDetail, type ProjectedRecipeScenario } from "@/lib/recipe-scenario-projection";
 import type { HistoryRange } from "@/lib/time-ranges";
 import Hint from "./Hint";
 import ItemIcon from "./ItemIcon";
 import { Rank, RankedText } from "./ItemLink";
 import ItemName from "./ItemName";
+import { Fact } from "./PriceFacts";
 import Money from "./Money";
 import Panel, { Notice } from "./Panel";
 
@@ -48,9 +51,54 @@ export default function Crafting({ craft: { valuation, ways, way, pick }, itemLi
       </div>}
       {ways.length > 1 && <Ways ways={ways} current={way.scenarioKey} onPick={pick} />}
       <Receipt scenario={way.scenario} title={way.label} itemLinkQuery={itemLinkQuery} />
+      {recipe.concentration && way.scenarioKey === "rank:1:2" && <ConcentrationUse recipeId={recipe.recipeId} concentration={recipe.concentration} ways={ways} />}
+      {recipe.training && <Training training={recipe.training} />}
       <AddToPlan key={recipe.recipeId} recipeId={recipe.recipeId} recipeName={recipe.recipeName} way={way} />
     </div>
   </Panel>;
+}
+
+/** What raising this craft to rank 2 takes at the visitor's own skill, and what each point earns. */
+function ConcentrationUse({ recipeId, concentration, ways }: { recipeId: number; concentration: Concentration; ways: ProjectedRecipeScenario[] }) {
+  const { value: skills } = craftingSkill.use();
+  const skill = skills[recipeId] ?? Math.round(concentration.difficulty * USUAL_SKILL);
+  const points = concentrationCost(concentration, skill);
+  const profit = (key: string) => { const way = ways.find(({ scenarioKey }) => scenarioKey === key); return way ? profitOf(way.scenario) : null; };
+  const lifted = profit("rank:1:2");
+  const gain = lifted === null ? null : lifted - Math.max(0, profit("rank:1:1") ?? 0);
+  return <dl className="border-t border-border pt-2">
+    <Fact label={<label htmlFor="crafting-skill"><Hint title="Your skill" tip="The skill the crafting window shows for this recipe with rank 1 materials. It is remembered for this recipe.">Your skill</Hint></label>}>
+      <input id="crafting-skill" type="number" min={0} max={9999} step={1} inputMode="numeric" value={skills[recipeId] ?? ""} placeholder={String(skill)} className="control h-7 w-20 px-2 text-right pointer-coarse:h-11"
+        onChange={(event) => { const rest = { ...craftingSkill.get() }; delete rest[recipeId]; const next = Math.floor(Number(event.target.value)); craftingSkill.set(next > 0 ? { ...rest, [recipeId]: Math.min(9999, next) } : rest); }} /> <span className="text-muted">of {concentration.difficulty}</span></Fact>
+    <Fact label={<Hint title="Concentration" tip="For one craft, before anything Ingenuity gives back.">Concentration</Hint>}>{points === 0 ? "Not needed" : points.toLocaleString("en-GB")}</Fact>
+    {points > 0 && gain !== null && <Fact label={<Hint title="Profit per point" tip="What concentration adds to the profit of one craft, for each point.">Profit per point</Hint>}><Money value={Math.round(gain / points)} signed /></Fact>}
+  </dl>;
+}
+
+const hoursOrDays = (hours: number) => { const [count, unit] = hours >= 24 && hours % 24 === 0 ? [hours / 24, "day"] : [hours, "hour"]; return `${count} ${unit}${count === 1 ? "" : "s"}`; };
+
+/** Which skill the recipe is for and where it is learned, in WoW Forever. */
+function Training({ training: { yellowAt, greyAt, cooldownHours, taughtBy } }: { training: RecipeTraining }) {
+  return <dl className="border-t border-border pt-2">
+    {taughtBy && <Fact label="Learned from"><Link href={`/items/${taughtBy.item.id}`} className={`inline-block max-w-52 align-bottom hover:underline ${getItemQualityClass(taughtBy.item.itemQuality)}`}><ItemName>{taughtBy.item.name}</ItemName></Link></Fact>}
+    {taughtBy && <Fact label="Its price">{taughtBy.price === null ? <span className="text-muted">Not listed</span> : <Money value={taughtBy.price} />}</Fact>}
+    {taughtBy && taughtBy.skill > 0 && <Fact label="Needs skill">{taughtBy.skill}</Fact>}
+    {greyAt > 0 && <Fact label="Skill points"><SkillRange yellowAt={yellowAt} greyAt={greyAt} /></Fact>}
+    {cooldownHours > 0 && <Fact label="Cooldown">{hoursOrDays(cooldownHours)}</Fact>}
+  </dl>;
+}
+
+/** Skill at which the recipe turns yellow, green and grey, in the game's own colours. */
+export function SkillRange({ yellowAt, greyAt }: { yellowAt: number; greyAt: number }) {
+  const greenAt = Math.floor((yellowAt + greyAt) / 2);
+  return <Hint underline={false} title="Skill points" tip={`Every craft gives a point below ${yellowAt}. Fewer do from ${yellowAt}, few from ${greenAt} and none from ${greyAt}.`}>
+    <span className="inline-flex gap-1.5"><span className="text-(--gold)">{yellowAt}</span><span className="text-positive">{greenAt}</span><span className="text-muted">{greyAt}</span></span></Hint>;
+}
+
+/** Warns when more is crafted than the market takes in a day. */
+export function SellsLess({ scenario: { outputMarket }, units }: { scenario: RankScenario; units: number }) {
+  const sold = outputMarket?.movedPerDay;
+  return sold == null || units <= sold ? null : <span className="block text-xs text-negative"><Hint title="Sold a day" tip={SOLD_TIP}>Only {soldText(sold)} sell a day</Hint></span>;
 }
 
 function AddToPlan({ recipeId, recipeName, way }: { recipeId: number; recipeName: string; way: ProjectedRecipeScenario }) {
@@ -129,6 +177,7 @@ function CraftNotes({ scenario, crafts }: { scenario: RankScenario; crafts: numb
   return <div className="space-y-1 text-xs text-muted empty:hidden">
     {crafts !== null && crafts > 1 && <p>{crafts.toLocaleString("en-GB")} crafts: {(crafts * outputQuantity).toLocaleString("en-GB")} output items for {cost.totalCost === null ? "an unknown cost" : formatPrice(cost.totalCost * crafts)}</p>}
     {cost.totalCost === null && <p className="text-negative">{cost.reagentsComplete === false ? "This recipe needs more than the materials listed here, so its cost is unknown." : "Some materials are not for sale."}</p>}
+    {crafts !== null && <SellsLess scenario={scenario} units={crafts * outputQuantity} />}
     {(outputVariantCount ?? 0) > 1 && <p>Sells for the lowest of {outputVariantCount} listed versions.</p>}
   </div>;
 }

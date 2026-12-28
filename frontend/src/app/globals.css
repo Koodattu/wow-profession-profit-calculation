@@ -46,7 +46,7 @@
 }
 
 /* Wowhead hangs its logo outside the tooltip, which would make the page scroll sideways near the right edge. */
-html { overflow-x: hidden; }
+html { color-scheme: dark; overflow-x: hidden; }
 
 body {
   background: var(--background);
@@ -198,7 +198,7 @@ p {
   .grid-table .item-cell { min-width: 15rem; max-width: 22rem; }
   /* On a phone the figures matter more than the end of a long name. */
   @media (max-width: 639px) {
-    .grid-table :is(th, td) { padding-inline: 6px; }
+    .grid-table :is(thead, tbody, tfoot) :is(th, td) { padding-inline: 6px; }
     .grid-table .name-column { width: 10rem; }
     .grid-table .item-cell { min-width: 9rem; max-width: 10rem; }
   }

@@ -9,13 +9,14 @@ import { getItemSummaries, type ItemSummary } from "../services/item-summaries";
 import { getMarketAnalytics, getObservation, type ItemStats, type MarketAnalytics } from "../services/market-analytics";
 import { activityHours, findDips, findSpikes, isSectorId, priceReversion, summarizeSectors, weekdayTable } from "../services/market-insights";
 import { LEVEL_RANGES } from "../services/ending-values";
+import { findDisenchantFlips } from "../services/disenchanting";
 import { findGearFlips } from "../services/gear-flips";
 import { filterFlips, parseFlipFilters, type FlipFilters } from "../services/flip-filters";
 import { getMarketTotals, type Market } from "../services/market-totals";
 import { describeVariants, findRealmFlips, FLIP_KINDS, type FlipKind } from "../services/realm-flips";
 import { getSales } from "../services/sales";
 import { findPriceMoves, findTimeFlips, isSellWindow, weekRhythm } from "../services/time-flips";
-import { getTokenPrice } from "../services/wow-token";
+import { getTokenHistory, getTokenPrice } from "../services/wow-token";
 
 const marketRoutes = new Hono();
 
@@ -172,7 +173,9 @@ marketRoutes.get("/realm-flips", async (c) => {
   const connectedRealmId = Number(c.req.query("connectedRealmId"));
   if (!isDatabaseId(connectedRealmId)) return c.json({ error: "A connected realm is required" }, 400);
   const direction = c.req.query("direction") || "to";
-  if (direction !== "to" && direction !== "from") return c.json({ error: "Invalid direction" }, 400);
+  if (direction !== "to" && direction !== "from" && direction !== "between") return c.json({ error: "Invalid direction" }, 400);
+  const ownRealmIds = [...new Set([connectedRealmId, ...(c.req.query("realms")?.split(",").map(Number) ?? [])])];
+  if (ownRealmIds.length > 20 || !ownRealmIds.every(isDatabaseId)) return c.json({ error: "Invalid realms" }, 400);
   const kind = c.req.query("kind");
   if (kind && !(FLIP_KINDS as readonly string[]).includes(kind)) return c.json({ error: "Invalid item kind" }, 400);
   const filters = flipFilters(c.req.query());
@@ -181,7 +184,7 @@ marketRoutes.get("/realm-flips", async (c) => {
     const observation = await getObservation(region);
     if (!observation) return c.json({ rows: [], choices: null });
     const sales = await getSales(region);
-    const { rows, choices } = await filterFlips(await findRealmFlips({ regionId: region, connectedRealmId, observationKey: observation.key, direction, kind: kind as FlipKind | undefined, sales }), filters);
+    const { rows, choices } = await filterFlips(await findRealmFlips({ regionId: region, connectedRealmId, observationKey: observation.key, direction, ownRealmIds, kind: kind as FlipKind | undefined, sales }), filters);
     const flips = await describeVariants(rows.slice(0, 200));
     const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
@@ -253,6 +256,41 @@ marketRoutes.get("/gear-flips", async (c) => {
   } catch (error) {
     console.error("[Market] Failed to find gear flips:", error);
     return c.json({ error: "Failed to load gear flips" }, 500);
+  }
+});
+
+// ─── GET /disenchant — Forever gear below the price of its materials ─
+
+marketRoutes.get("/disenchant", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  if (game.id !== "forever") return c.json({ error: "Only WoW Forever has disenchanting deals" }, 404);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
+  try {
+    const analytics = await getMarketAnalytics(region);
+    const { rows, choices } = await filterFlips(analytics ? await findDisenchantFlips(region, analytics) : [], filters);
+    const flips = rows.slice(0, 200);
+    const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ rows: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip })), choices });
+  } catch (error) {
+    console.error("[Market] Failed to find disenchanting deals:", error);
+    return c.json({ error: "Failed to load disenchanting deals" }, 500);
+  }
+});
+
+// ─── GET /token — WoW Token price since it is recorded ──────────────
+
+marketRoutes.get("/token", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  try {
+    c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+    return c.json(await getTokenHistory(region));
+  } catch (error) {
+    console.error("[Market] Failed to load token prices:", error);
+    return c.json({ error: "Failed to load token prices" }, 500);
   }
 });
 

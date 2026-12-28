@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { RankScenario, RecipeProfitResult } from "@/lib/api";
+import type { CraftCost, Depth, RankScenario, RecipeProfitResult } from "@/lib/api";
 import { craftPlan } from "@/lib/craft-plan";
+import { ownedMaterials } from "@/lib/owned-materials";
 import { money } from "@/test/money";
 import { selectedRealm } from "@/lib/selected-realm";
 import NavSettings from "@/app/NavSettings";
@@ -28,6 +29,8 @@ const recipes: RecipeProfitResult[] = [
   { recipeId: 102, recipeName: "Two potions", professionId: 1, professionName: "Alchemy", qualityTierType: "2rank",
     affectedByMulticraft: true, affectedByResourcefulness: true, scenarios: [scenario("rank:1:1", 11, 4, 20000, 2, 50000)] },
 ];
+let depths: Record<string, Depth> = {};
+let craftCosts: Record<string, CraftCost> = {};
 const loadPrices = vi.fn<(url: URL) => Promise<Response>>();
 const writeClipboard = vi.fn<(text: string) => Promise<void>>();
 
@@ -36,12 +39,16 @@ function restoreStored(value: unknown) {
   window.dispatchEvent(new StorageEvent("storage", { key: storageKey }));
 }
 beforeEach(async () => {
+  depths = {}; craftCosts = {};
+  ownedMaterials.set({});
   loadPrices.mockReset().mockImplementation(async () => Response.json(recipes));
   writeClipboard.mockReset().mockResolvedValue();
   vi.stubGlobal("navigator", { clipboard: { writeText: writeClipboard } });
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(input);
     if (url.pathname === "/api/realms") return Response.json([1, 2].map((id) => ({ connected_realm_id: id, realms: [{ id, name: `Realm ${id}`, slug: `realm-${id}` }] })));
+    if (url.pathname === "/api/items/depth") return Response.json({ observedAt: null, items: depths });
+    if (url.pathname === "/api/crafting/costs") return Response.json(craftCosts);
     return loadPrices(url);
   }));
   await selectedRealm.retry(); selectedRealm.select(1);
@@ -203,4 +210,41 @@ test.each(["{broken", JSON.stringify({ version: 1, entries: [{ recipeId: -1, sce
   render(<CraftPlanClient />);
   expect(screen.getByRole("alert")).toHaveTextContent("saved plan could not be read");
   expect(screen.getByRole("link", { name: "Browse professions" })).toBeVisible();
+});
+
+test("owned materials leave the shopping list but not the profit, and the rest is priced listing by listing", async () => {
+  depths = { 11: { levels: [[20000, 10], [30000, 100]], listed: 110 }, 12: { levels: [[30000, 50]], listed: 50 } };
+  render(<CraftPlanClient />);
+  // 18 herbs: ten at 2g and eight at 3g. Three rank 2 herbs at 3g.
+  await screen.findByText(money("53g"));
+  fireEvent.change(screen.getAllByRole("spinbutton", { name: "Test herb you already have" })[0], { target: { value: "8" } });
+  expect(screen.getByText(money("53g"))).toBeVisible();
+  expect(screen.getByText(money("29g"))).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Copy for Auctionator" }));
+  await screen.findByText(/open Auctionator/);
+  expect(writeClipboard.mock.calls[0][0]).toBe('Copper^"Test herb";;;;;;;;;;;;;10^"Test herb";;;;;;;;;;;;;3');
+});
+
+test("a material that is cheaper to craft can join the plan and is then no longer bought", async () => {
+  const herb: RecipeProfitResult = { ...recipes[1], recipeId: 103, recipeName: "Grow herbs", scenarios: [{ ...scenario("rank:1:1", 13, 1, 10000, 2, 20000), outputItemId: 11, outputItemName: "Test herb" }] };
+  craftCosts = { 11: { recipeId: 103, recipeName: "Grow herbs", professionName: "Alchemy", scenarioKey: "rank:1:1", outputQuantity: 2, unitCost: 5000 } };
+  loadPrices.mockImplementation(async (url) => Response.json([...recipes, herb].filter((recipe) => url.searchParams.get("ids")!.split(",").includes(String(recipe.recipeId)))));
+  render(<CraftPlanClient />);
+  fireEvent.click(await screen.findByRole("button", { name: "Craft Test herb instead" }));
+  // Nine crafts of 1g replace 18 herbs of 2g. The three rank 2 herbs still cost 9g.
+  const row = within(await screen.findByLabelText("Grow herbs (R1 materials) estimates"));
+  expect(row.getByRole("spinbutton")).toHaveValue(9);
+  expect(row.getByText("for this plan")).toBeVisible();
+  const totals = within(screen.getByLabelText("Plan totals"));
+  expect(totals.getByText(money("18g"))).toBeVisible();
+  expect(totals.getByText(money("70g"))).toBeVisible();
+  expect(totals.getByText(money("+48g 50s"))).toBeVisible();
+});
+
+test("planning more than a day's sales is pointed out", async () => {
+  const slow = structuredClone(recipes);
+  slow[0].scenarios[0].outputMarket = { typical: null, change7d: null, movedPerDay: 4, spark: [] };
+  loadPrices.mockImplementation(async () => Response.json(slow));
+  render(<CraftPlanClient />);
+  expect(await screen.findByText("Only 4 sell a day")).toBeVisible();
 });

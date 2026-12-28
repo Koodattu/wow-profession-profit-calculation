@@ -17,6 +17,10 @@ describe("gear decoding against bundled live reference", () => {
     expect(decodeGear(identity(239664, [12214, 8960, 12494, 12066, 13622, 12667])).itemLevel).toBe(275);
   });
 
+  test("tooltip line breaks are left out of version names", () => {
+    expect(decodeGear(identity(204415, [9411])).tags).toEqual(["Raid Finder"]);
+  });
+
   test("legacy items do not acquire an upgrade track", () => {
     const result = decodeGear(identity(33820));
     expect(result.itemLevel).toBe(5);

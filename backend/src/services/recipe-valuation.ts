@@ -26,6 +26,8 @@ export interface ReagentValuation {
   totalPrice: number | null;
   /** A vendor sells it for less than the auction house, or nobody lists it. */
   fromVendor?: boolean;
+  /** What a vendor asks for one, whether or not that is the lowest price. */
+  vendorPrice?: number;
 }
 
 export interface RecipeCostValuation {
@@ -200,6 +202,7 @@ async function valueRecipes(selection: RecipeSelection, regionId: string, connec
         unitPrice,
         totalPrice,
         ...(fromVendor && { fromVendor }),
+        ...(vendorPrice !== null && { vendorPrice }),
       });
       if (totalCost !== null && totalPrice !== null) totalCost += totalPrice;
     }

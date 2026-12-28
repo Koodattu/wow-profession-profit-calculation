@@ -177,7 +177,7 @@ export interface EndingLevel { factor: number; sellRate: number; sold: number; p
 export interface Ending { suffix: string; levels: (EndingLevel | null)[] }
 export interface GearFlips { days: number; flips: GearFlip[]; choices: FlipChoices | null; endings: Ending[]; levels: [from: number, to: number][] }
 
-export type FlipDirection = "to" | "from";
+export type FlipDirection = "to" | "from" | "between";
 export interface RealmFlip {
   item: ItemSummary;
   variantId: number;
@@ -215,6 +215,65 @@ export interface CraftOpportunity {
   potential: number | null;
 }
 
+/** Listings by price, cheapest first. */
+export interface Depth { levels: [price: number, units: number][]; listed: number }
+
+/** Skill at which a recipe reaches rank 2 by itself, and what concentration costs below it by share of that skill. */
+export interface Concentration { difficulty: number; costs: { skill: number; points: number }[] }
+
+export interface ConcentrationCraft {
+  item: ItemSummary;
+  recipeId: number;
+  recipeName: string;
+  professionId: number;
+  professionName: string;
+  outputQuantity: number;
+  cost: number;
+  revenue: number;
+  netProfit: number;
+  /** What concentration adds over the best the same materials earn without it. */
+  gain: number;
+  soldPerDay: number | null;
+  concentration: Concentration;
+}
+
+/** Skill points, wait and source of a WoW Forever recipe. */
+export interface RecipeTraining {
+  yellowAt: number;
+  greyAt: number;
+  cooldownHours: number;
+  taughtBy: { item: ItemSummary; skill: number; price: number | null } | null;
+}
+
+export interface MaterialUse {
+  item: ItemSummary;
+  recipeId: number;
+  recipeName: string;
+  professionName: string;
+  quantity: number;
+  /** Copper one unit brings in this recipe. */
+  worth: number;
+  soldPerDay: number | null;
+}
+
+/** The cheapest way to craft an item. */
+export interface CraftCost { recipeId: number; recipeName: string; professionName: string; scenarioKey: string; outputQuantity: number; unitCost: number }
+
+export interface HousePrice { id: string; name: string; price: number | null; typical: number | null; quantity: number; soldPerDay: number | null }
+
+/** Times at which prices were low and high week after week. */
+export interface Habit { low: number; high: number; gap: number }
+
+export interface DisenchantFlip {
+  item: ItemSummary;
+  buyPrice: number;
+  value: number;
+  profit: number;
+  roi: number;
+  units: number;
+  total: number;
+}
+
 export interface RecipeLink {
   recipeId: number;
   recipeName: string;
@@ -228,6 +287,10 @@ export interface ItemInsights {
   stats: ItemStats | null;
   sales?: Sales | null;
   reversion: TrackRecord | null;
+  /** Server hour and weekday, Monday first. */
+  habits?: { hour: Habit | null; weekday: Habit | null } | null;
+  /** Value after the auction cut, on average. */
+  disenchant?: { value: number | null; results: { item: ItemSummary; chance: number; quantity: number; price: number | null }[] } | null;
   vendorSell: number | null;
   vendorBuy: number | null;
   ranks: Array<ItemSummary & { price: number | null }>;
@@ -247,6 +310,8 @@ export interface ReagentCost {
   totalPrice: number | null;
   /** Bought from a vendor, not the auction house. */
   fromVendor?: boolean;
+  /** What a vendor asks for one, also when it is listed for less. */
+  vendorPrice?: number;
 }
 
 export interface RecipeCostResult {
@@ -269,7 +334,7 @@ export interface RankScenario {
   outputTotalPrice: number | null;
   profit: number | null;
   outputIcon?: string | null;
-  outputMarket?: Pick<ItemStats, "typical" | "change7d" | "movedPerDay" | "spark"> | null;
+  outputMarket?: Pick<ItemStats, "typical" | "change7d" | "movedPerDay" | "spark"> & Partial<Pick<ItemStats, "market">> | null;
   isSalvage?: boolean;
   inputItemId?: number;
 }
@@ -281,6 +346,7 @@ export interface ProfessionRecipeCost {
   qualityTierType: string;
   affectedByMulticraft: boolean;
   affectedByResourcefulness: boolean;
+  training?: RecipeTraining | null;
   scenarios: RankScenario[];
 }
 
@@ -292,6 +358,8 @@ export interface RecipeProfitResult {
   affectedByResourcefulness: boolean;
   professionId: number;
   professionName: string;
+  concentration?: Concentration | null;
+  training?: RecipeTraining | null;
   scenarios: RankScenario[];
 }
 
@@ -668,8 +736,13 @@ export function fetchGearFlips(filters: FlipFilterQuery): Promise<GearFlips> {
   return apiFetch(`/api/market/gear-flips${qs(filters)}`);
 }
 
-export function fetchRealmFlips(connectedRealmId: number, direction: FlipDirection, kind: string | undefined, filters: FlipFilterQuery): Promise<{ rows: RealmFlip[]; choices: FlipChoices | null }> {
-  return apiFetch(`/api/market/realm-flips${qs({ connectedRealmId: String(connectedRealmId), direction, kind, ...filters })}`);
+export function fetchDisenchantFlips(filters: FlipFilterQuery): Promise<{ rows: DisenchantFlip[]; choices: FlipChoices | null }> {
+  return apiFetch(`/api/market/disenchant${qs(filters)}`);
+}
+
+/** `realms` are the ones to trade between. */
+export function fetchRealmFlips(connectedRealmId: number, direction: FlipDirection, kind: string | undefined, filters: FlipFilterQuery, realms?: readonly number[]): Promise<{ rows: RealmFlip[]; choices: FlipChoices | null }> {
+  return apiFetch(`/api/market/realm-flips${qs({ connectedRealmId: String(connectedRealmId), direction, kind, realms: realms?.join(","), ...filters })}`);
 }
 
 export interface MarketPoint { day: string; value: number; units: number; items: number; traded: number | null }
@@ -689,6 +762,30 @@ export function fetchMarketTotals(query: Partial<Record<"type" | "category" | "s
 
 export function fetchBestCrafts(connectedRealmId: number): Promise<CraftOpportunity[]> {
   return apiFetch(`/api/crafting/best${qs({ connectedRealmId: String(connectedRealmId) })}`);
+}
+
+export function fetchConcentrationCrafts(connectedRealmId: number): Promise<ConcentrationCraft[]> {
+  return apiFetch(`/api/crafting/concentration${qs({ connectedRealmId: String(connectedRealmId) })}`);
+}
+
+export function fetchCraftCosts(ids: readonly number[], connectedRealmId: number): Promise<Record<string, CraftCost>> {
+  return apiFetch(`/api/crafting/costs${qs({ ids: ids.join(","), connectedRealmId: String(connectedRealmId) })}`);
+}
+
+export function fetchMaterialUses(itemId: number, connectedRealmId: number): Promise<MaterialUse[]> {
+  return apiFetch(`/api/crafting/uses/${itemId}${qs({ connectedRealmId: String(connectedRealmId) })}`);
+}
+
+export function fetchDepths(ids: readonly number[]): Promise<{ observedAt: string | null; items: Record<string, Depth> }> {
+  return apiFetch(`/api/items/depth${qs({ ids: ids.join(",") })}`);
+}
+
+export function fetchHousePrices(itemId: number): Promise<HousePrice[]> {
+  return apiFetch(`/api/items/${itemId}/houses`);
+}
+
+export function fetchTokenHistory(): Promise<{ time: string; price: number }[]> {
+  return apiFetch("/api/market/token");
 }
 
 export function fetchItemInsights(id: number): Promise<ItemInsights> {

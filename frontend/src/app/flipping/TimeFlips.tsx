@@ -11,7 +11,7 @@ import WatchButton from "@/components/WatchButton";
 import { fetchPriceMoves, fetchTimeFlips, type PriceMove, type SellWindow, type TimeFlipRow } from "@/lib/api";
 import { earlyText } from "@/lib/early-days";
 import { SOLD_TIP, soldText } from "@/lib/sales";
-import { serverTime, WEEKDAYS } from "@/lib/server-time";
+import { hourText, serverTime, WEEKDAYS } from "@/lib/server-time";
 import { setQuery } from "@/lib/set-query";
 import { useApi } from "@/lib/use-api";
 import { useFlipFilters } from "./flip-query";
@@ -21,7 +21,6 @@ import WeekPrices from "./WeekPrices";
 
 const DAILY_DAYS_NEEDED = 7;
 const FORECAST_DAYS_NEEDED = 21;
-const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const UNITS_TIP = "A tenth of the supply or of a day's sales. More than this starts to move the price.";
 const SCHEDULES: ReadonlyArray<readonly [SellWindow | "daily", string]> = [
   ["any", "Sell any time this week"], ["weekend", "Sell at the weekend"], ["reset", "Sell on Wed or Thu evening"], ["daily", "Same hours every day"],
@@ -89,7 +88,7 @@ function WeekFlips({ sell, head, from }: { sell: SellWindow; head: ReactNode; fr
 
 function dayAndHour(time: string) {
   const { weekday, hour } = serverTime(new Date(time));
-  return `${WEEKDAYS[weekday]} ${clock(hour)}`;
+  return `${WEEKDAYS[weekday]} ${hourText(hour)}`;
 }
 
 function NameCells({ row, from }: { row: Row; from: string }) {
@@ -135,8 +134,8 @@ function DailyFlips({ head, from }: { head: ReactNode; from: string }) {
           </tr></thead>
           <tbody>{sortRows(data.flips, sort, valueOf).map((row) => <tr key={row.item.id}>
             <NameCells row={row} from={from} />
-            <td className="num">{clock(row.buyHour)}</td><td className="num font-medium"><Money value={row.buyPrice} /></td>
-            <td className="num">{row.sellHour < row.buyHour && <span className="mr-1.5 text-xs text-muted">next day</span>}{clock(row.sellHour)}</td><td className="num"><Money value={row.sellPrice} /></td>
+            <td className="num">{hourText(row.buyHour)}</td><td className="num font-medium"><Money value={row.buyPrice} /></td>
+            <td className="num">{row.sellHour < row.buyHour && <span className="mr-1.5 text-xs text-muted">next day</span>}{hourText(row.sellHour)}</td><td className="num"><Money value={row.sellPrice} /></td>
             <ResultCells row={row} />
             <td><HourBars row={row} /></td>
           </tr>)}</tbody>
@@ -152,7 +151,7 @@ const HEIGHT = 24;
 function HourBars({ row }: { row: TimeFlipRow }) {
   const largest = Math.max(...row.profile.map(Math.abs), 0.01);
   return <svg width={24 * BAR} height={HEIGHT} role="img" className="flex-none"
-    aria-label={`${percent(Math.abs(row.profile[row.buyHour]))} below the day's average at ${clock(row.buyHour)}, ${percent(Math.abs(row.profile[row.sellHour]))} above at ${clock(row.sellHour)}`}>
+    aria-label={`${percent(Math.abs(row.profile[row.buyHour]))} below the day's average at ${hourText(row.buyHour)}, ${percent(Math.abs(row.profile[row.sellHour]))} above at ${hourText(row.sellHour)}`}>
     {row.profile.map((value, hour) => {
       const height = Math.max(1, Math.abs(value) / largest * (HEIGHT / 2 - 1));
       return <rect key={hour} x={hour * BAR} width={BAR - 1} height={height} y={value < 0 ? HEIGHT / 2 : HEIGHT / 2 - height}

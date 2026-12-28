@@ -1,7 +1,9 @@
-import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import { items } from "../db/schema";
+import { disenchantResults, disenchantValue } from "./disenchanting";
 import { catalogItem, vendorBuyPrice } from "./item-catalog";
+import { itemHabits } from "./item-habits";
 import { withIcon } from "./item-summaries";
 import { getMarketAnalytics } from "./market-analytics";
 import { reversionRate } from "./market-insights";
@@ -39,11 +41,22 @@ export async function getItemInsights(regionId: string, itemId: number, name: st
     `),
   ]);
   const stats = analytics?.stats.get(itemId) ?? null;
+  const materials = disenchantResults(itemId);
+  const materialItems = new Map(materials ? (await db.select({ id: items.id, name: items.name, itemQuality: items.itemQuality }).from(items)
+    .where(inArray(items.id, materials.map((material) => material.itemId)))).map((row) => [row.id, withIcon(row)]) : []);
   const recipe = (row: RecipeLink) => ({ ...row, icon: row.outputItemId === null ? null : catalogItem(row.outputItemId)?.icon ?? null });
   return {
     stats,
     sales: sales.items.get(itemId) ?? null,
     reversion: analytics && stats?.market === "commodity" && stats.steady && stats.deviation !== null ? reversionRate(analytics, stats.deviation) : null,
+    habits: analytics ? itemHabits(analytics, itemId) : null,
+    disenchant: materials && analytics ? {
+      value: disenchantValue(itemId, analytics),
+      results: materials.flatMap(({ itemId: id, ...result }) => {
+        const item = materialItems.get(id);
+        return item ? [{ item, ...result, price: analytics.stats.get(id)?.price ?? null }] : [];
+      }),
+    } : null,
     vendorSell: catalogItem(itemId)?.vendorSell || null,
     vendorBuy: vendorBuyPrice(itemId),
     ranks: ranks.map((rank) => ({ ...withIcon(rank), price: analytics?.stats.get(rank.id)?.price ?? null })),

@@ -101,7 +101,8 @@ export function decodeGear(identity: GearIdentity, data: GearData = getGearData(
   }
   for (const b of bonuses) for (const stat of b.rawStats ?? []) if (stat.amount > 0 && STAT_NAMES[stat.stat]) statIds.add(stat.stat);
   for (const id of bonusStats) if (STAT_NAMES[id]) statIds.add(id);
-  const tags = [...new Set(bonuses.map((b) => b.tag).filter((tag): tag is string => !!tag))];
+  // The game data keeps the line breaks of its tooltips, written as |n.
+  const tags = [...new Set(bonuses.map((b) => b.tag?.replaceAll("|n", "").trim()).filter((tag): tag is string => !!tag))];
   const sockets = (item?.socketInfo?.sockets.length ?? 0) + bonuses.reduce((count, b) => count + (b.socket ?? 0), 0);
   const params = new URLSearchParams({ item: String(identity.itemId) });
   if (identity.bonusLists.length) params.set("bonus", identity.bonusLists.join(":"));

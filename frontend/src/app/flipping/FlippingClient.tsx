@@ -11,6 +11,7 @@ import Segmented from "@/components/Segmented";
 import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
 import Sparkline from "@/components/Sparkline";
 import WatchButton from "@/components/WatchButton";
+import { MAX_OWN_REALMS, ownRealms } from "@/lib/own-realms";
 import { fetchCommodityFlips, fetchRealmFlips, type FlipDirection, type RealmFlip, type TrackRecord } from "@/lib/api";
 import { FOREVER } from "@/lib/game";
 import { setQuery } from "@/lib/set-query";
@@ -21,12 +22,13 @@ import { useApi } from "@/lib/use-api";
 import { NO_FILTERS, useFlipFilters } from "./flip-query";
 import FlipFilters, { NoFlips } from "./FlipFilters";
 import { FlipsPage, percent, SellRateCell, Unknown, whole } from "./FlipsPage";
+import DisenchantFlips from "./DisenchantFlips";
 import GearFlips from "./GearFlips";
 import TimeFlips from "./TimeFlips";
 
-type View = "dips" | "spikes" | "time" | "gear" | "realms";
+type View = "dips" | "spikes" | "time" | "gear" | "disenchant" | "realms";
 const COMMODITY_VIEWS: ReadonlyArray<readonly [View, string]> = [["dips", "Buy low"], ["spikes", "Sell high"], ["time", "By time"]];
-const VIEWS: ReadonlyArray<readonly [View, string]> = FOREVER ? [["gear", "Gear"], ...COMMODITY_VIEWS] : [...COMMODITY_VIEWS, ["realms", "Between realms"]];
+const VIEWS: ReadonlyArray<readonly [View, string]> = FOREVER ? [["gear", "Gear"], ...COMMODITY_VIEWS, ["disenchant", "Disenchant"]] : [...COMMODITY_VIEWS, ["realms", "Between realms"]];
 const FIRST_VIEW = VIEWS[0][0];
 const KINDS = [["", "Everything"], ["gear", "Gear"], ["pets", "Pets"], ["recipes", "Recipes"], ["other", "Other"]] as const;
 const DEFAULT_BUDGET = "100000";
@@ -40,6 +42,7 @@ export default function FlippingClient() {
   switch (view) {
     case "realms": return <RealmFlips head={head} from={from} />;
     case "time": return <TimeFlips head={head} from={from} />;
+    case "disenchant": return <DisenchantFlips head={head} from={from} />;
     case "gear": return <GearFlips head={head} from={from} />;
     default: return <CommodityFlips key={view} view={view} head={head} from={from} />;
   }
@@ -132,13 +135,17 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
   const params = useSearchParams();
   const realm = useSelectedRealm();
   const realmId = realm.status === "ready" ? realm.selectedId : null;
-  const direction: FlipDirection = params.get("direction") === "from" ? "from" : "to";
+  const requested = params.get("direction");
+  const direction: FlipDirection = requested === "from" || requested === "between" ? requested : "to";
+  const { value: own } = ownRealms.use();
+  const others = own.filter((id) => id !== realmId);
+  const lonely = direction === "between" && others.length === 0;
   const kind = KINDS.find(([key]) => key === params.get("kind"))?.[0] ?? "";
   const { filters, key: filterKey } = useFlipFilters(DEFAULT_BUDGET);
   // The server's order weighs profit by how often the item sells.
   const [sort, setSort] = useState<SortState>({ key: "rank", direction: "desc" });
-  const flips = useApi(realmId === null ? null : `${realmId}:${direction}:${kind}:${filterKey}`,
-    () => fetchRealmFlips(realmId!, direction, kind || undefined, filters));
+  const flips = useApi(realmId === null || lonely ? null : `${realmId}:${direction}:${direction === "between" ? others : ""}:${kind}:${filterKey}`,
+    () => fetchRealmFlips(realmId!, direction, kind || undefined, filters, direction === "between" ? others : undefined));
   const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
   const mine = realm.options.find((option) => option.id === realmId)?.label ?? "my realm";
   const realmName = (id: number | null) => {
@@ -148,10 +155,11 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
   };
   const rows = flips.data ? sort.key === "rank" ? flips.data.rows : sortRows(flips.data.rows, sort, (row, key) => key === "name" ? flipName(row) : key === "sellRate" ? row.sales?.sellRate : row[key as "profit"]) : null;
   return <FlipsPage head={<>{head}
-    <Segmented<FlipDirection> label="Direction" options={[["to", `Sell on ${mine}`], ["from", `Buy on ${mine}`]]} value={direction} onChange={(next) => setQuery({ direction: next === "to" ? null : next })} />
+    <Segmented<FlipDirection> label="Direction" options={[["to", `Sell on ${mine}`], ["from", `Buy on ${mine}`], ["between", "Between my realms"]]} value={direction} onChange={(next) => setQuery({ direction: next === "to" ? null : next })} />
     <Segmented label="Item type" options={KINDS} value={kind} onChange={(next) => setQuery({ kind: next || null })} />
     <FlipFilters choices={flips.data?.choices} defaultBudget={DEFAULT_BUDGET} /></>}>
     {realm.status === "selection-required" ? <Notice>Pick your realm at the top to compare it with the others.</Notice>
+      : lonely ? <Notice>Open the realm menu at the top and star the other realms you play on, up to {MAX_OWN_REALMS}. Then this shows what to carry between them.</Notice>
       : flips.failed || realm.status === "error" ? <Notice alert retry={flips.retry}>Flips did not load.</Notice>
       : !rows ? <Notice>Comparing realms…</Notice>
       : rows.length === 0 ? <NoFlips defaultBudget={DEFAULT_BUDGET}>No price gap is big enough with these choices.</NoFlips>

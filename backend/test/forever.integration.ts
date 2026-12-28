@@ -11,6 +11,8 @@ const { blizzardAuctionSource } = await import("../src/services/blizzard-auction
 const { normalizeRealmVariant } = await import("../src/services/auction-aggregation");
 const { readBundledProfessionCatalog } = await import("../src/services/game-data-import");
 const { catalogMetadata, foreverGear, vendorBuyPrice } = await import("../src/services/item-catalog");
+const { disenchantResults } = await import("../src/services/disenchanting");
+const { trainingOf } = await import("../src/services/recipe-details");
 const { syncConnectedRealms } = await import("../src/services/realm-sync");
 
 const RECIPE = 1_900_091_001;
@@ -61,6 +63,27 @@ test("the bundled data describes items and recipes without asking Blizzard", asy
   expect(mongoose.professionName).toBe("Alchemy");
   expect(mongoose.reagents.map(({ quantity, options }) => [options[0]!.reagentName, quantity])).toEqual([["Mountain Silversage", 2], ["Plaguebloom", 2], ["Crystal Vial", 1]]);
   expect(recipes.some((recipe) => recipe.categoryName === "SEASON OF DISCOVERY")).toBe(false);
+});
+
+test("gear disenchants by its level, rarity and kind", () => {
+  // Eternal Gloves: green cloth of item level 63.
+  expect(disenchantResults(14_333)).toEqual([
+    { itemId: 16_204, chance: 0.75, quantity: 3.5 }, { itemId: 16_203, chance: 0.2, quantity: 2.5 }, { itemId: 14_344, chance: 0.05, quantity: 1 },
+  ]);
+  expect(disenchantResults(CRYSTAL_VIAL)).toBeNull();
+});
+
+test("recipes know their skill range, wait and pattern", async () => {
+  const { recipeEntries: recipes } = await readBundledProfessionCatalog();
+  const named = (name: string) => trainingOf(recipes.find((recipe) => recipe.recipeName === name)!.recipeID);
+  expect(named("Arcane Elixir")).toEqual({ yellowAt: 250, greyAt: 290, cooldownHours: 0, taughtBy: null });
+  expect(named("Mooncloth")?.cooldownHours).toBe(95);
+  expect(catalogMetadata(named("Westfall Stew")!.taughtBy!.itemId)?.name).toBe("Recipe: Westfall Stew");
+});
+
+test("one item is compared across all houses", async () => {
+  const response = await app.request(`/api/items/${CRYSTAL_VIAL}/houses`);
+  expect(await response.json()).toMatchObject(["Alliance, Normal", "Horde, Normal", "Alliance, PvP", "Horde, PvP"].map((name) => ({ name, price: null, quantity: 0 })));
 });
 
 test("a material costs the vendor's price unless the auction house is cheaper", async () => {

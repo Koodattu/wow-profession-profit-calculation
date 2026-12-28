@@ -12,7 +12,7 @@ export default function PrivacyPage() {
     </section>
     <section>
       <h2>What stays in your browser</h2>
-      <p>There are no accounts. Your game, realm or auction house, watchlist and craft plan are stored only in this browser, and clearing its data removes them. Copper does not collect character or player data.</p>
+      <p>There are no accounts. Your game, realm or auction house, watchlist, craft plan and the realms, skills and materials you enter are stored only in this browser, and clearing its data removes them. Copper does not collect character or player data.</p>
     </section>
     <section>
       <h2>Request logs</h2>

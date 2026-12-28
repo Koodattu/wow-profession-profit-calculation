@@ -35,6 +35,7 @@ beforeEach(async () => {
       connected_realm_id: id, realms: [{ id, name: `Realm ${id}`, slug: `realm-${id}` }],
     })));
     if (url.pathname.endsWith("/prices")) return historyRequest(url);
+    if (url.pathname.endsWith("/depth")) return Response.json({ observedAt: null, items: {} });
     if (url.pathname.endsWith("/insights")) return Response.json({ stats: null, reversion: null, vendorSell: null, ranks: [], craftedBy: [], usedIn: [] });
     throw new Error(`Unexpected fixture request: ${url.pathname}`);
   }));

@@ -23,6 +23,7 @@
     "update-item-expansions": "bun run src/scripts/update-item-expansions.ts",
     "update-item-catalog": "bun run src/scripts/update-item-catalog.ts",
     "update-forever-professions": "bun run src/scripts/update-forever-professions.ts",
+    "update-recipe-details": "bun run src/scripts/update-recipe-details.ts",
     "db:generate": "bunx drizzle-kit generate",
     "db:migrate": "bunx drizzle-kit migrate",
     "db:push": "bunx drizzle-kit push",

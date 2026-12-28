@@ -8,6 +8,7 @@ import { syncPendingItemMetadata } from "../services/item-metadata-sync";
 import { runTrackedJob } from "./tracked-job";
 import { syncGearData } from "../services/gear-data-sync";
 import { warmMarket } from "../services/warm-market";
+import { recordTokenPrice } from "../services/wow-token";
 
 type SchedulerGlobalState = typeof globalThis & {
   __wowSchedulerStarted?: boolean;
@@ -17,6 +18,12 @@ const schedulerGlobalState = globalThis as SchedulerGlobalState;
 
 async function refreshConnectedRealms(regionId: string): Promise<void> {
   await runTrackedJob(`realm-catalog:${regionId}`, () => syncConnectedRealms(regionId));
+}
+
+async function refreshMarket(regionId: string, trigger: "scheduled" | "startup"): Promise<void> {
+  await runMarketRefreshCycle(regionId, trigger);
+  void warmMarket(regionId);
+  await recordTokenPrice(regionId).catch((error) => console.error("[Token] Could not keep the token price:", error));
 }
 
 async function runForEachRegion(label: string, task: (regionId: string) => Promise<void>): Promise<void> {
@@ -43,10 +50,7 @@ export function startScheduler(): void {
 
   cron.schedule(
     `${game.refreshMinute} * * * *`,
-    () => runForEachRegion("Hourly market refresh", async (regionId) => {
-      await runMarketRefreshCycle(regionId, "scheduled");
-      void warmMarket(regionId);
-    }),
+    () => runForEachRegion("Hourly market refresh", (regionId) => refreshMarket(regionId, "scheduled")),
     { noOverlap: true, name: "hourly-price-sync" },
   );
 
@@ -74,8 +78,7 @@ export function startScheduler(): void {
 export async function runInitialSync(): Promise<void> {
   if (game.id === "retail") await runTrackedJob("gear-reference", syncGearData).catch((error) => console.error("[GearData] Keeping cached reference:", error));
   await runForEachRegion("Startup data sync", async (regionId) => {
-    await runMarketRefreshCycle(regionId, "startup");
-    void warmMarket(regionId);
+    await refreshMarket(regionId, "startup");
     await runTrackedJob(`item-metadata:${regionId}`, () => syncPendingItemMetadata(regionId));
   });
   await runTrackedJob("price-history-maintenance", runPriceMaintenance);

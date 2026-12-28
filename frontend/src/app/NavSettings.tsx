@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { Star } from "@/components/WatchButton";
 import { FOREVER, HOUSES } from "@/lib/game";
+import { MAX_OWN_REALMS, ownRealms, toggleOwnRealm } from "@/lib/own-realms";
 import { matchesRealm } from "@/lib/realm-label";
 import { selectedRealm, useSelectedRealm } from "@/lib/selected-realm";
 import { updateHistoryQuery } from "@/lib/history-view";
@@ -32,7 +34,11 @@ function RealmPicker() {
   const titleId = useId();
   const descriptionId = useId();
   const [query, setQuery] = useState("");
-  const matches = realm.options.filter((option) => matchesRealm(option.fullLabel, query));
+  const { value: own } = ownRealms.use();
+  // The order stays while the dialog is open, so a starred realm does not jump away.
+  const [first, setFirst] = useState<readonly number[]>([]);
+  const matches = realm.options.filter((option) => matchesRealm(option.fullLabel, query))
+    .sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
   const unavailable = realm.status === "error" || (realm.status === "selection-required" && realm.options.length === 0);
   const label = realm.status === "loading" ? "Loading realms…" : unavailable ? "Realms unavailable" : selected?.label ?? "Select a realm…";
 
@@ -41,6 +47,7 @@ function RealmPicker() {
       disabled={realm.status === "loading" || unavailable}
       onClick={() => {
         setQuery("");
+        setFirst(own);
         dialog.current?.showModal();
         search.current?.focus();
       }}
@@ -58,7 +65,7 @@ function RealmPicker() {
           <h2 id={titleId} className="min-w-0 text-lg font-semibold">Choose your realm</h2>
           <button type="button" className="min-h-11 shrink-0 px-2 text-sm text-accent hover:underline" onClick={() => dialog.current?.close()}>Close</button>
         </div>
-        <p id={descriptionId} className="mt-1 text-sm leading-6 text-muted">Search any EU realm. Connected realms share an auction house; commodities use EU-wide prices.</p>
+        <p id={descriptionId} className="mt-1 text-sm leading-6 text-muted">Search any EU realm. Connected realms share an auction house; commodities use EU-wide prices. Star up to {MAX_OWN_REALMS} realms you play on to trade between them.</p>
         <label className="mt-4 block text-sm font-medium">Search realms
           <input ref={search} type="search" value={query} autoComplete="off" spellCheck={false}
             onChange={(event) => setQuery(event.target.value)}
@@ -68,11 +75,15 @@ function RealmPicker() {
         <p className="mt-3 text-xs text-muted" role="status">{matches.length} {matches.length === 1 ? "connected market" : "connected markets"}</p>
       </div>
       {matches.length ? <ul aria-label="Matching realms" className="divide-y divide-border px-3 pb-3">
-        {matches.map((option) => <li key={option.id}>
+        {matches.map((option) => <li key={option.id} className="flex items-center gap-1">
           <button type="button" onClick={() => { choose(option.id); dialog.current?.close(); }} aria-pressed={option.id === realm.selectedId}
-            className="flex min-h-14 w-full items-start justify-between gap-3 rounded-lg px-3 py-4 text-left text-sm leading-6 hover:bg-card-hover aria-pressed:bg-card-hover">
+            className="flex min-h-14 min-w-0 flex-1 items-start justify-between gap-3 rounded-lg px-3 py-4 text-left text-sm leading-6 hover:bg-card-hover aria-pressed:bg-card-hover">
             <span className="min-w-0 break-words">{option.fullLabel}</span>
             {option.id === realm.selectedId && <span aria-hidden="true" className="shrink-0 text-xs font-medium text-accent">Selected</span>}
+          </button>
+          <button type="button" aria-pressed={own.includes(option.id)} aria-label={`I play on ${option.label}`} disabled={!own.includes(option.id) && own.length >= MAX_OWN_REALMS} onClick={() => toggleOwnRealm(option.id)}
+            className="grid size-11 shrink-0 place-items-center rounded text-muted hover:text-accent disabled:opacity-40 aria-pressed:text-accent">
+            <Star filled={own.includes(option.id)} />
           </button>
         </li>)}
       </ul> : <div className="px-5 py-6">

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import NavSettings from "./NavSettings";
+import { ownRealms } from "@/lib/own-realms";
 import { selectedRealm } from "@/lib/selected-realm";
 
 const groups = [
@@ -33,6 +34,21 @@ test("finds secondary connected names and selects the shared market without losi
   expect(window.location.search).toBe("?search=robe&realm=1");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button", { name: "Connected realm: Dentarg (+1)" })).toHaveFocus();
+});
+
+test("realms are starred without being selected, and come first the next time", () => {
+  selectedRealm.select(3);
+  render(<NavSettings />);
+  let picker = openPicker();
+  fireEvent.click(picker.getByRole("button", { name: "I play on Dentarg (+1)" }));
+  expect(ownRealms.get()).toEqual([1]);
+  expect(selectedRealm.getSnapshot().selectedId).toBe(3);
+  expect(picker.getAllByRole("listitem")[0]).toHaveTextContent("Ahn'Qiraj");
+  fireEvent.click(picker.getByRole("button", { name: "Close" }));
+  picker = openPicker();
+  expect(picker.getAllByRole("listitem")[0]).toHaveTextContent("Dentarg");
+  fireEvent.click(picker.getByRole("button", { name: "I play on Dentarg (+1)" }));
+  expect(ownRealms.get()).toEqual([]);
 });
 
 test("search tolerates accents, spaces, apostrophes and capitalization", () => {

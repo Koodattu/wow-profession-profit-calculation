@@ -327,6 +327,13 @@ export const commodityListings = pgTable("commodity_listings", {
   listings: bytea("listings").notNull(),
 });
 
+/** WoW Token price at each market refresh. Blizzard only tells the current one. */
+export const tokenPrices = pgTable("token_prices", {
+  regionId: text("region_id").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  price: bigint("price", { mode: "number" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.regionId, t.observedAt] })]);
+
 /** How the listings that ended on a UTC day ended, over the whole region. Counted in units. */
 export const listingOutcomes = pgTable("listing_outcomes", {
   regionId: text("region_id").notNull(),

@@ -19,9 +19,10 @@ import ItemDetailPage from "./page";
 
 const item: Item = { id: 271434, name: "Venom Rite Mantle", itemQuality: 4, qualityRank: null, isReagent: false, isCraftedOutput: false, marketType: "realm", itemClass: "Armor", itemSubclass: "Cloth", inventoryType: "Shoulder" };
 const insights = { stats: null, sales: null, reversion: null, vendorSell: null, vendorBuy: null, ranks: [], craftedBy: [], usedIn: [] };
+const NO_LISTINGS = { observedAt: null, items: {} };
 beforeEach(() => {
   state.history.mockReset().mockReturnValue({ status: "ready", connectedRealmId: 1, prices: [] });
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(new URL(input).pathname.endsWith("/insights") ? insights : item)));
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(new URL(input).pathname.endsWith("/insights") ? insights : input.includes("/depth?") ? NO_LISTINGS : item)));
   window.history.replaceState(null, "", "/items/271434");
   const pushState = window.history.pushState.bind(window.history);
   vi.spyOn(window.history, "pushState").mockImplementation((...args) => { pushState(...args); window.dispatchEvent(new PopStateEvent("popstate")); });
@@ -73,6 +74,7 @@ test("a recipe that makes something else is linked instead of priced", async () 
   vi.mocked(fetch).mockImplementation(async (input) => {
     const { pathname } = new URL(String(input));
     if (pathname.endsWith("/insights")) return Response.json({ ...insights, craftedBy: [{ recipeId: 7, recipeName: "Prospecting", professionName: "Jewelcrafting", outputItemId: null, itemQuality: 1 }] });
+    if (pathname.endsWith("/depth")) return Response.json(NO_LISTINGS);
     if (pathname.endsWith("/history")) return Response.json({ recipeId: 7, range: "30d", scenarios: [] });
     return Response.json({ recipeId: 7, recipeName: "Prospecting", professionId: 5, professionName: "Jewelcrafting", qualityTierType: "none",
       scenarios: [{ scenarioKey: "x", reagentRank: 1, outputRank: 1, cost: { totalCost: 100, reagents: [] }, outputItemId: 999, outputItemName: "Other gem", outputItemQuality: 1, outputQuantity: 1, outputUnitPrice: 1, outputTotalPrice: 1, profit: 1 }] });

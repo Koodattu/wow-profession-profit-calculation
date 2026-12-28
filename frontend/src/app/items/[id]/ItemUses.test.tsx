@@ -10,7 +10,7 @@ async function tooltips(game: string) {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_GAME", game);
   const { default: ItemUses } = await import("./ItemUses");
-  render(<ItemUses insights={insights} />);
+  render(<ItemUses itemId={1} insights={insights} />);
   return ["Wild Leather Cloak", "Enchant Cloak"].map((name) => screen.getByRole("link", { name }).getAttribute("data-wowhead"));
 }
 

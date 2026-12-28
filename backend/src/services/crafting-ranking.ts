@@ -1,7 +1,9 @@
 import { game } from "../config/game";
 import type { MarketAnalytics } from "./market-analytics";
 import { AUCTION_CUT, calculateNetProfit } from "./profit-policy";
-import { getAllRecipeValuations, type RecipeScenario, type RecipeValuation } from "./recipe-valuation";
+import { getRealmRecipes } from "./craft-costs";
+import { concentrationOf, type Concentration } from "./recipe-details";
+import type { RecipeScenario, RecipeValuation } from "./recipe-valuation";
 
 // A crafter who supplies more than this share would push the price down.
 const MARKET_SHARE = 0.05;
@@ -62,7 +64,7 @@ export function rankCrafts(regionId: string, connectedRealmId: number, observati
   const key = `${regionId}:${connectedRealmId}:${observationKey}:${analytics?.observedAt.getTime() ?? 0}`;
   let ranking = cache.get(key);
   if (!ranking) {
-    ranking = getAllRecipeValuations(regionId, connectedRealmId).then((recipes) => recipes.flatMap((recipe) => {
+    ranking = getRealmRecipes(regionId, connectedRealmId, observationKey).then((recipes) => recipes.flatMap((recipe) => {
       const options = recipe.scenarios
         // Reaching rank 2 with rank 1 reagents needs skill most crafters lack.
         .filter((scenario) => scenario.isSalvage || recipe.qualityTierType === "none" ? scenario.reagentRank === 1 && scenario.outputRank === 1 : scenario.reagentRank === scenario.outputRank)
@@ -74,4 +76,47 @@ export function rankCrafts(regionId: string, connectedRealmId: number, observati
     ranking.catch(() => cache.delete(key));
   }
   return ranking;
+}
+
+export interface ConcentrationUse {
+  recipeId: number;
+  recipeName: string;
+  professionId: number;
+  professionName: string;
+  outputItemId: number;
+  outputQuantity: number;
+  cost: number;
+  revenue: number;
+  /** Net profit of the rank 2 craft made with rank 1 materials. */
+  netProfit: number;
+  /** What concentration adds over the best the same materials earn without it. */
+  gain: number;
+  soldPerDay: number | null;
+  concentration: Concentration;
+}
+
+/** Crafts that concentration lifts to rank 2, for ranking by what each point earns. */
+export function concentrationUses(recipes: readonly RecipeValuation[], analytics: MarketAnalytics | null): ConcentrationUse[] {
+  return recipes.flatMap((recipe): ConcentrationUse[] => {
+    const concentration = concentrationOf(recipe.recipeId);
+    if (!concentration) return [];
+    const scenario = (outputRank: 1 | 2) => recipe.scenarios.find((entry) => !entry.isSalvage && entry.reagentRank === 1 && entry.outputRank === outputRank);
+    const [plain, lifted] = [scenario(1), scenario(2)];
+    if (!lifted || lifted.outputItemId === null || !lifted.cost.totalCost || lifted.outputItemId === plain?.outputItemId) return [];
+    const profitOf = (entry: RecipeScenario | undefined) => {
+      if (!entry || entry.outputItemId === null || entry.outputTotalPrice === null) return null;
+      // One dear listing is no price to count on.
+      const usual = analytics?.stats.get(entry.outputItemId)?.typical;
+      return calculateNetProfit(Math.min(entry.outputTotalPrice, usual ? Math.round(usual * entry.outputQuantity) : Infinity), entry.cost.totalCost);
+    };
+    const netProfit = profitOf(lifted);
+    const gain = netProfit === null ? null : netProfit - Math.max(0, profitOf(plain) ?? 0);
+    if (netProfit === null || gain === null || gain < game.minCraftProfit) return [];
+    const stats = analytics?.stats.get(lifted.outputItemId);
+    return [{
+      recipeId: recipe.recipeId, recipeName: recipe.recipeName, professionId: recipe.professionId, professionName: recipe.professionName,
+      outputItemId: lifted.outputItemId, outputQuantity: lifted.outputQuantity, cost: lifted.cost.totalCost, revenue: lifted.outputTotalPrice!,
+      netProfit, gain, soldPerDay: stats?.market === "commodity" ? stats.movedPerDay : null, concentration,
+    }];
+  });
 }

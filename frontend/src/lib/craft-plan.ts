@@ -95,6 +95,11 @@ export const craftPlan = {
       : [...state.entries, entry]);
     return null;
   },
+  /** Adds choices from another device. A choice that is already here takes the new number of crafts. */
+  merge(values: readonly unknown[]): void {
+    const entries = new Map([...state.entries, ...values.filter(validEntry)].map(({ recipeId, scenarioKey, crafts }) => [planEntryKey({ recipeId, scenarioKey }), { recipeId, scenarioKey, crafts }]));
+    save([...entries.values()].slice(0, MAX_PLAN_ENTRIES));
+  },
   update(key: string, crafts: number): void {
     if (validCraftCount(crafts)) save(state.entries.map((entry) => planEntryKey(entry) === key ? { ...entry, crafts } : entry));
   },

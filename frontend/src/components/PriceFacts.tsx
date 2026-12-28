@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ItemInsights, Sales } from "@/lib/api";
 import { FOREVER } from "@/lib/game";
+import { hourText, WEEKDAY_NAMES } from "@/lib/server-time";
 import { hoursText, SELL_RATE_TIP, SELLS_IN_TIP, sellRateText, SOLD_TIP, soldText } from "@/lib/sales";
 import Change from "./Change";
 import Hint from "./Hint";
@@ -15,7 +16,7 @@ export default function PriceFacts({ insights, own }: {
   /** What a realm item costs where the visitor plays. Its other figures cover all EU realms. */
   own?: { realm: string; price: number | null };
 }) {
-  const { stats, sales, reversion, vendorSell, vendorBuy } = insights;
+  const { stats, sales, reversion, vendorSell, vendorBuy, habits, disenchant } = insights;
   if (!stats) return sales ? <Facts><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></Facts> : null;
   const realm = stats.market === "realm";
   const below = (stats.deviation ?? 0) < 0;
@@ -33,12 +34,29 @@ export default function PriceFacts({ insights, own }: {
     <Fact label="Listed">{whole(stats.quantity)}{stats.supplyChange !== null && <> <Change value={stats.supplyChange} neutral /></>}</Fact>
     <SalesFacts sales={sales} soldPerDay={stats.movedPerDay} />
     {stats.turnover !== null && <Fact label="Gold a day"><Money value={stats.turnover} compact /></Fact>}
+    {habits && (habits.weekday || habits.hour) && <Habits {...habits} />}
+    {disenchant?.value != null && <Fact label={<Hint title="Disenchants for" tip={<>
+      {disenchant.results.map(({ item, chance, quantity }) => <span key={item.id} className="block">{percentOf(chance)} {quantity === 1 ? "" : `${quantity} × `}{item.name}</span>)}
+      <span className="block">Average after the 5% auction cut. Blizzard publishes no chances, so these are the ones of Classic.</span></>}>Disenchants for</Hint>}><Money value={disenchant.value} /></Fact>}
     {vendorBuy !== null && <Fact label="Vendor sells for"><Money value={vendorBuy} /></Fact>}
     {vendorSell !== null && vendorSell > 0 && <Fact label="Vendor pays"><Money value={vendorSell} /></Fact>}
     {reversion && <Fact label={<Hint title={below ? "Below its usual price" : "Above its usual price"}
       tip={`${reversion.cases.toLocaleString("en-GB")} cases in the last four months where a commodity was this far from its usual price. On ordinary days: ${percent(reversion.normalRate)}.`}>
       {below ? "Resold at a profit within a week" : "Cheaper a week later"}</Hint>}><strong className={below ? "text-positive" : "text-negative"}>{percent(reversion.rate)}</strong></Fact>}
   </Facts>
+  </>;
+}
+
+const percentOf = (value: number) => `${(value * 100).toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`;
+
+/** When it was cheap and dear week after week. */
+function Habits({ hour, weekday }: NonNullable<ItemInsights["habits"]>) {
+  const when = (key: "low" | "high") => [weekday && WEEKDAY_NAMES[weekday[key]], hour && hourText(hour[key])].filter(Boolean).join(", ");
+  const tip = <>{weekday && <span className="block">{WEEKDAY_NAMES[weekday.high]} is usually {percent(weekday.gap)} dearer than {WEEKDAY_NAMES[weekday.low]}.</span>}
+    {hour && <span className="block">{hourText(hour.high)} is usually {percent(hour.gap)} dearer than {hourText(hour.low)}, server time.</span>}</>;
+  return <>
+    <Fact label={<Hint title="Usually cheapest" tip={tip}>Usually cheapest</Hint>}>{when("low")}</Fact>
+    <Fact label="Usually dearest">{when("high")}</Fact>
   </>;
 }
 

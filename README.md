@@ -7,23 +7,26 @@ A fast, compact EU Retail auction-house tracker with profession cost calculation
 - **Front Page** — Biggest risers and fallers, items below or above their usual price, best crafts, shrinking supply, busy days and your watchlist on one screen
 - **Market Browser** — Combine expansion, category, subcategory, slot, rarity, crafting rank/use, profession, price, quantity and availability filters across the full catalog; sort results and return to a bookmarked search
 - **Price Tracking** — Focused price and supply timelines, shareable range/realm links; hourly history, quantity-weighted daily rollups, and verified compressed archives
-- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, commodities to buy now and sell later in the week, at the weekend, on raid evenings or at the same hours every day, price gaps between realms for gear, pets and recipes, and in WoW Forever gear listed below what its random ending sells for, with what each ending is worth. Every list can be narrowed by type, slot, rarity and price
-- **Economy** — Value, units and items listed and gold traded per day, for the whole market or one kind of item
+- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, commodities to buy now and sell later in the week, at the weekend, on raid evenings or at the same hours every day, price gaps between realms for gear, pets and recipes, and in WoW Forever gear listed below what its random ending sells for, with what each ending is worth, and gear listed below its disenchanting materials. Star the realms you play on to see what to carry between them. Every list can be narrowed by type, slot, rarity and price
+- **Economy** — Value, units and items listed and gold traded per day, for the whole market or one kind of item, and the WoW Token price since it is recorded
 - **Sell rates** — How much of what was listed really sold in the last two weeks, for commodities and single items
 - **Timing** — When gold and goods change hands, by hour and weekday, for each market
+- **Item pages** — What 10, 100 or any other amount costs listing by listing, what a material is worth in each recipe against just selling it, the weekday and hour that are usually cheapest, and in WoW Forever the price in all four auction houses and the average disenchanting value
 - **Battle Pets** — Every pet on sale with its price on your realm against the EU, and all listings of one pet
 - **Watchlist** — Star items and pets, set prices to buy below and sell above, and let the browser tell you when one is reached while Copper is open; saved in the browser
-- **Best Crafts** — Recipes across all professions ranked by profit and how much of the product sells
-- **Recipe Finder** — Compare all crafting scenarios side by side, search Midnight recipes by name or category, and sort by any column; filters survive a trip to recipe details
-- **Craft Plan** — Save recipe scenarios and craft counts in your browser, adjust quantities, and copy one combined shopping list with exact reagent IDs
+- **Best Crafts** — Recipes across all professions ranked by profit and how much of the product sells, or by what each point of concentration earns at your own skill
+- **Recipe Finder** — Compare all crafting scenarios side by side, search Midnight recipes by name or category, and sort by any column; filters survive a trip to recipe details. WoW Forever recipes show their skill range, cooldown and the pattern that teaches them
+- **Craft Plan** — Save recipe scenarios and craft counts in your browser, adjust quantities, enter what you already have, craft a material when that is cheaper than buying it, and copy one combined shopping list, also for the Auctionator addon
 
 Craft plans use fresh quotes for the selected connected realm and EU commodities.
 They support up to 50 recipe choices and 10,000 crafts per choice. Estimates use
 minimum output quantities, deduct the 5% auction cut from profit, and exclude
-concentration costs and profession-stat procs. Owned inventory is not deducted. Missing prices remain
+profession-stat procs. Commodities are priced for the whole amount, cheapest
+listings first. Owned materials leave the shopping list but still count as a cost.
+What one recipe in the plan makes for another is neither bought nor sold. Missing prices remain
 unavailable; incomplete material requirements prevent copying a partial list.
-There is no account or cross-device sync, and clearing browser storage removes
-saved plans. See [backend/README.md](backend/README.md) for a local synthetic-data
+There is no account. A code carries the watchlist and the plan to another device,
+and clearing browser storage removes them. See [backend/README.md](backend/README.md) for a local synthetic-data
 environment that needs no Blizzard credentials or production database.
 
 ## Architecture
@@ -50,6 +53,7 @@ wow-tools/
 
 - **Professions & Recipes**: Extracted from an in-game addon and parsed to JSON in `game-data-parsed/`
 - **Market catalog**: Discovered from auction payloads and hydrated incrementally from Blizzard item metadata
+- **Recipe details**: Concentration, skill ranges, cooldowns and disenchanting brackets from the game client through wago.tools, bundled by `bun run update-recipe-details`. Disenchanting chances are not published, so the ones known from Classic are used
 - **Item expansions**: Bundled public Undermine Exchange metadata with explicit Unknown coverage; see [source and updates](docs/item-expansions.md)
 - **Prices**: Blizzard Game Data API (commodities + connected-realm auctions), fetched hourly
 - **Realms**: Blizzard API connected realm discovery

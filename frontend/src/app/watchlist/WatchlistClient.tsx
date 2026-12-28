@@ -5,6 +5,7 @@ import { useState } from "react";
 import Hint from "@/components/Hint";
 import ItemTable from "@/components/ItemTable";
 import { Notice } from "@/components/Panel";
+import TransferButton from "@/components/TransferButton";
 import { sortRows, type SortState } from "@/components/SortHeader";
 import { alerts, useAlertsOn } from "@/features/watch-alerts";
 import { useWatchlistPrices } from "@/features/watchlist-prices";
@@ -28,6 +29,7 @@ export default function WatchlistClient() {
       <h1 className="font-title text-lg leading-none">Watchlist</h1>
       {rows.length > 0 && <p className="ml-auto text-xs text-muted" role="status">{rows.length} {rows.length === 1 ? "item" : "items"}{reached > 0 && <span className="text-positive">, {reached} at your price</span>}</p>}
       {rows.length > 0 && <Alerts />}
+      {ready && <span className={rows.length > 0 ? undefined : "ml-auto"}><TransferButton /></span>}
     </div>
     {!ready ? null
       : watched.length === 0 ? <Notice><p>Star items in the market to follow them here. Set a price to buy or sell at, and the menu shows when it is reached.</p><Link href="/items" className="button mt-3">Find items</Link></Notice>

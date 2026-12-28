@@ -46,7 +46,7 @@ function record(regionId: string, goneAt: number, outcomes: Outcome[]) {
   }
 }
 
-type StoredCommodity = [id: number, itemId: number, price: number, quantity: number, timeLeft: string | null];
+export type StoredCommodity = [id: number, itemId: number, price: number, quantity: number, timeLeft: string | null];
 
 const commodity = ([id, itemId, price, quantity, timeLeft]: StoredCommodity): Listing =>
   ({ id, itemId, version: 0, variant: "", price, quantity, timeLeft });

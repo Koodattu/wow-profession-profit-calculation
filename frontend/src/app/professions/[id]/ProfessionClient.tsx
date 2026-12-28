@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 import WowheadLink from "@/app/WowheadLink";
 import Change from "@/components/Change";
+import { SkillRange } from "@/components/Crafting";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { RankedText } from "@/components/ItemLink";
@@ -68,8 +69,8 @@ export default function ProfessionClient({ profession }: { profession: Professio
   const query = (params.get("q") ?? "").slice(0, 160);
   const scenarioKey = NORMAL_SCENARIOS.find((entry) => entry.scenarioKey === params.get("scenario"))?.scenarioKey ?? "rank:1:1";
   const requested = params.get("sort") ?? "";
-  const sortKey = ["category", "name", ...METRICS.map(([key]) => key as string)].includes(requested) ? requested : "best";
-  const direction = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : sortKey === "name" || sortKey === "cost" ? "asc" : "desc";
+  const sortKey = ["category", "name", "skill", ...METRICS.map(([key]) => key as string)].includes(requested) ? requested : "best";
+  const direction = params.get("dir") === "asc" ? "asc" : params.get("dir") === "desc" ? "desc" : sortKey === "name" || sortKey === "cost" || sortKey === "skill" ? "asc" : "desc";
   const positiveOnly = params.get("positive") === "1";
   const byCategory = sortKey === "category";
   const returnTo = `/professions/${profession.id}${params.size ? `?${params.toString()}` : ""}`;
@@ -88,22 +89,24 @@ export default function ProfessionClient({ profession }: { profession: Professio
     && (!positiveOnly || (bestProfit(recipe) ?? 0) > 0));
   const byName = [...matching].sort((a, b) => a.recipeName.localeCompare(b.recipeName) || a.recipeId - b.recipeId);
   const order: SortState = byCategory ? { key: sortKey, direction: "asc" } : { key: sortKey, direction };
-  const rows = sortRows(byName, order, (recipe, key) => key === "category" ? categoryOf(recipe) : key === "name" ? recipe.recipeName
+  const rows = sortRows(byName, order, (recipe, key) => key === "category" ? categoryOf(recipe) : key === "name" ? recipe.recipeName : key === "skill" ? recipe.training?.greyAt
     : key === "best" ? bestProfit(recipe) : metric(recipe.scenarios.find((entry) => entry.scenarioKey === scenarioKey), key as Metric));
 
   const markets = (valuation.data ?? []).flatMap((recipe) => marketOf(recipe) ?? []);
   const demand = DEMAND.filter(({ has }) => markets.some(has));
-  const columnCount = 1 + Number(WITH_MATERIALS) + NORMAL_SCENARIOS.length * METRICS.length + demand.length;
+  const withSkill = (valuation.data ?? []).some((recipe) => recipe.training);
+  const columnCount = 1 + Number(withSkill) + Number(WITH_MATERIALS) + NORMAL_SCENARIOS.length * METRICS.length + demand.length;
 
   function sortButton(label: string, key: string, scenario?: string) {
     const active = sortKey === key && (scenario === undefined || scenario === scenarioKey);
-    const first = key === "name" || key === "cost" ? "asc" : "desc";
+    const first = key === "name" || key === "cost" || key === "skill" ? "asc" : "desc";
     const next = active ? direction === "asc" ? "desc" : "asc" : first;
     return { active, node: <button type="button" className="sort-button" onClick={() => change({ sort: key, scenario: scenario ?? null, dir: next === first ? null : next })}>{label}
       <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className={active ? "" : "opacity-0"}><path d={active && direction === "asc" ? "M4 1 7.5 7h-7z" : "M4 7 .5 1h7z"} fill="currentColor" /></svg></button> };
   }
   const sorted = (active: boolean) => active ? direction === "asc" ? "ascending" as const : "descending" as const : undefined;
   const nameSort = sortButton("Recipe", "name");
+  const skillSort = sortButton("Skill", "skill");
 
   return <section className="panel fill-column">
     <div className="panel-head">
@@ -125,6 +128,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
           <thead>
             <tr>
               <th scope="col" rowSpan={2} aria-sort={sorted(nameSort.active)} className="top-0 left-0 z-3! w-72 align-bottom max-sm:w-44">{nameSort.node}</th>
+              {withSkill && <th scope="col" rowSpan={2} aria-sort={sorted(skillSort.active)} className="top-0 border-l border-border align-bottom max-sm:hidden">{skillSort.node}</th>}
               {WITH_MATERIALS && <th scope="col" rowSpan={2} className="top-0 border-l border-border align-bottom leading-[30px] max-sm:hidden">Materials</th>}
               {NORMAL_SCENARIOS.map((entry) => <th key={entry.scenarioKey} scope="colgroup" colSpan={METRICS.length} className="top-0 border-l border-border text-center text-foreground"><Hint tip={SCENARIO_TIPS[entry.scenarioKey]}><RankedText>{entry.label}</RankedText></Hint></th>)}
               {demand.length > 0 && <th scope="colgroup" colSpan={demand.length} className="top-0 border-l border-border text-center text-foreground">Demand</th>}
@@ -141,7 +145,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
             const category = categoryOf(recipe);
             return <Fragment key={recipe.recipeId}>
               {byCategory && (index === 0 || categoryOf(rows[index - 1]) !== category) && <tr className="bg-raised"><th scope="rowgroup" colSpan={columnCount} className="text-accent">{category}</th></tr>}
-              <RecipeRow recipe={recipe} href={recipeHref(recipe.recipeId)} fallbackIcon={professionIcon(profession.name)} demand={demand} columnCount={columnCount} />
+              <RecipeRow recipe={recipe} href={recipeHref(recipe.recipeId)} fallbackIcon={professionIcon(profession.name)} demand={demand} columnCount={columnCount} withSkill={withSkill} />
             </Fragment>;
           })}</tbody>
         </table></div>
@@ -153,7 +157,7 @@ export default function ProfessionClient({ profession }: { profession: Professio
   </section>;
 }
 
-function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount }: { recipe: ProfessionRecipeCost; href: string; fallbackIcon: string; demand: typeof DEMAND; columnCount: number }) {
+function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount, withSkill }: { recipe: ProfessionRecipeCost; href: string; fallbackIcon: string; demand: typeof DEMAND; columnCount: number; withSkill: boolean }) {
   const projection = projectRecipeSummary(recipe);
   const top = byRank(recipe);
   const market = marketOf(recipe);
@@ -175,6 +179,7 @@ function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount }: { recipe
   const best = Math.max(...profits.map((profit) => profit ?? -Infinity));
   return <tr>
     {name}
+    {withSkill && <td className="border-l border-border/60 max-sm:hidden">{recipe.training && recipe.training.greyAt > 0 && <SkillRange {...recipe.training} />}</td>}
     {WITH_MATERIALS && <td className="border-l border-border/60 max-sm:hidden min-[100rem]:w-full min-[100rem]:max-w-0"><Materials reagents={recipe.scenarios[0]?.cost.reagents ?? []} named /></td>}
     {scenarios.map(({ scenarioKey, scenario }, index) => {
       const margin = metric(scenario, "margin");

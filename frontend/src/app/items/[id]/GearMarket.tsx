@@ -7,6 +7,7 @@ import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
 import { FOREVER } from "@/lib/game";
 import { getItemQualityClass } from "@/lib/item-quality";
+import { ownRealms } from "@/lib/own-realms";
 import { sellRateText } from "@/lib/sales";
 import { useSelectedRealm, type RealmOption } from "@/lib/selected-realm";
 import { formatPrice } from "@/lib/money";
@@ -47,8 +48,12 @@ export default function GearMarket({ item, initialScope = "realm", pet }: { item
   const { data, loading, failed, retry } = useApi(`${item.id}:${pet ?? ""}`, () => fetchGearVariants(item.id, pet));
   const [filters, setFilters] = useState(emptyFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [scope, setScope] = useState(initialScope);
-  const allRealms = !FOREVER && (scope === "eu" || realmId === null);
+  const [scope, setScope] = useState<"realm" | "own" | "eu">(initialScope);
+  const { value: starred } = ownRealms.use();
+  const own = realmId === null ? starred : [realmId, ...starred.filter((id) => id !== realmId)];
+  const ownScope = scope === "own" && own.length > 1;
+  /** Offers can come from more than one realm, so each names its own. */
+  const allRealms = !FOREVER && (scope === "eu" || ownScope || realmId === null);
   const [sort, setSort] = useState("price");
   /** The version whose listings are open. An item with a single version starts with it open. */
   const [opened, setOpened] = useState<string | null>();
@@ -62,7 +67,7 @@ export default function GearMarket({ item, initialScope = "realm", pet }: { item
     && (!filters.tag || variant.tags.includes(filters.tag))
     && (!filters.socket || (filters.socket === "yes" ? variant.sockets > 0 : variant.sockets === 0)));
   const offers = filtered.flatMap((variant) => {
-    const realms = variant.realms.filter((realm) => allRealms || realm.connectedRealmId === realmId)
+    const realms = variant.realms.filter((realm) => ownScope ? own.includes(realm.connectedRealmId) : allRealms || realm.connectedRealmId === realmId)
       .toSorted((a, b) => a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
     return realms.length ? [{ variant, cheapest: realms[0], listings: realms.reduce((sum, realm) => sum + realm.numAuctions, 0) }] : [];
   }).sort((a, b) => (sort === "level" ? (level(b.variant) ?? -1) - (level(a.variant) ?? -1)
@@ -79,7 +84,7 @@ export default function GearMarket({ item, initialScope = "realm", pet }: { item
   const lowestPrice = offers.length ? Math.min(...offers.map((offer) => offer.cheapest.minBuyout)) : null;
   const listingCount = offers.reduce((sum, offer) => sum + offer.listings, 0);
   // Another realm, filter or order starts the list from its top.
-  const listKey = JSON.stringify([pet, filters, allRealms, realmId, sort]);
+  const listKey = JSON.stringify([pet, filters, allRealms, ownScope, realmId, sort]);
   const filterCount = Object.values(filters).filter(Boolean).length;
   const changeFilter = (key: keyof typeof filters, value: string) => setFilters({ ...filters, [key]: value });
 
@@ -101,7 +106,8 @@ export default function GearMarket({ item, initialScope = "realm", pet }: { item
       {!FOREVER && <>
         <div className="segmented" role="group" aria-label="Listing scope">
           <button aria-pressed={!allRealms} disabled={!localRealm} title={localRealm?.fullLabel} onClick={() => setScope("realm")}>{localRealm?.label ?? "Your realm"}</button>
-          <button aria-pressed={allRealms} onClick={() => setScope("eu")}>All EU realms</button>
+          {own.length > 1 && <button aria-pressed={ownScope} onClick={() => setScope("own")}>My realms</button>}
+          <button aria-pressed={allRealms && !ownScope} onClick={() => setScope("eu")}>All EU realms</button>
         </div>
         <dl className={styles.marketSummary}>
           <div><dt>Cheapest</dt><dd><Money value={lowestPrice} /></dd></div>
@@ -126,7 +132,7 @@ export default function GearMarket({ item, initialScope = "realm", pet }: { item
     <div className={`detail-offers ${slim ? "detail-offers-slim" : ""}`}>
       <div className="panel detail-list">
         <div className="panel-head">
-          <h2 aria-live="polite">{counted(offers.length, "version")}{!FOREVER && <>{" "}<span className="text-muted">{allRealms ? "across EU realms" : `on ${localRealm?.label}`}</span></>}</h2>
+          <h2 aria-live="polite">{counted(offers.length, "version")}{!FOREVER && <>{" "}<span className="text-muted">{ownScope ? "on my realms" : allRealms ? "across EU realms" : `on ${localRealm?.label}`}</span></>}</h2>
           <span className="text-xs text-muted">{counted(listingCount, "listing")}</span>
           {sharedLevel !== null && <span className="text-xs text-muted">Item level {sharedLevel}</span>}
           {variants.length > 1 && <label className="ml-auto flex items-center gap-2 text-xs text-muted"><span className={slim ? "sr-only" : undefined}>Sort by</span><select className="control h-7 px-2 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option>{(withLevels || pet) && <option value="level">{pet ? "Highest level" : "Highest item level"}</option>}<option value="listings">Most listings</option></select></label>}
@@ -207,12 +213,14 @@ const TIME_LEFT: Record<string, string> = { SHORT: "< 30 min", MEDIUM: "30 min t
 /** What opens under a version: its auctions, on retail for any realm that sells it. */
 function VersionListings({ item, variant, plain, initialRealmId, realms }: { item: Item; variant: GearVariant; plain: boolean; initialRealmId: number; realms: RealmOption[] }) {
   const [realmId, setRealmId] = useState(initialRealmId);
-  const quotes = variant.realms.toSorted((a, b) => a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
+  const { value: starred } = ownRealms.use();
+  const own = (id: number) => Number(starred.includes(id));
+  const quotes = variant.realms.toSorted((a, b) => own(b.connectedRealmId) - own(a.connectedRealmId) || a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
   return <div className={styles.listings}>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {quotes.length > 1 && <label className="flex min-w-0 items-center gap-2 text-xs text-muted">Realm
         <select className="control h-7 px-2 text-xs" value={realmId} onChange={(event) => setRealmId(Number(event.target.value))}>{quotes.map((quote) =>
-          <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{realms.find((realm) => realm.id === quote.connectedRealmId)?.label ?? `Realm ${quote.connectedRealmId}`}: {formatPrice(quote.minBuyout)}</option>)}</select>
+          <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{own(quote.connectedRealmId) ? "★ " : ""}{realms.find((realm) => realm.id === quote.connectedRealmId)?.label ?? `Realm ${quote.connectedRealmId}`}: {formatPrice(quote.minBuyout)}</option>)}</select>
       </label>}
       {variant.detailsIncomplete && !plain && <span className="text-xs text-muted">Some stats are unknown.</span>}
       <a className="ml-auto inline-flex min-h-7 items-center text-xs text-accent hover:underline pointer-coarse:min-h-11" href={variant.wowhead.url} data-wowhead={variant.wowhead.tooltip} target="_blank" rel="noopener noreferrer">This version on Wowhead</a>

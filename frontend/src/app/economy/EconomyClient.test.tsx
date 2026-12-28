@@ -16,6 +16,7 @@ const type = (category: string | null, value: number, more: Partial<MarketType> 
   ({ category, value, units: 1234, items: 12, traded: null, change7d: 0.1, change30d: null, spark: [1, 2], ...more });
 const point = (day: string, value: number): MarketPoint => ({ day, value, units: 5000, items: 20, traded: 10_000 });
 let totals: { points: MarketPoint[]; types: MarketType[] };
+let tokens: { time: string; price: number }[] = [];
 const requests: URL[] = [];
 
 beforeEach(() => {
@@ -23,6 +24,7 @@ beforeEach(() => {
   totals = { points: [point("2026-12-24", 2e10), point("2026-12-25", 3e10)], types: [type("Consumable", 1e10), type("Tradeskill", 2e10), type(null, 5e6)] };
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(input);
+    if (url.pathname === "/api/market/token") return Response.json(tokens);
     requests.push(url);
     const children = url.searchParams.get("category") === "Tradeskill" ? [type("Tradeskill", 1.5e10, { subcategory: "Herb" }), type("Tradeskill", 5e9, { subcategory: "Cloth" })] : [];
     return Response.json({ ...totals, types: [...totals.types, ...children] });
@@ -54,6 +56,18 @@ test("types are ordered by listed value and open into their subtypes", async () 
   fireEvent.click(screen.getByRole("button", { name: "Herb" }));
   fireEvent.click(screen.getByRole("button", { name: "Tradeskill" }));
   expect(window.location.search).toBe("");
+});
+
+test("the token has a chart once two prices are recorded", async () => {
+  tokens = [{ time: "2026-12-25T10:00:00.000Z", price: 3e9 }];
+  const view = render(<EconomyClient />);
+  await screen.findByRole("heading", { name: "Units listed" });
+  expect(screen.queryByRole("heading", { name: "WoW Token" })).toBeNull();
+  view.unmount();
+  tokens = [...tokens, { time: "2026-12-25T11:00:00.000Z", price: 3.1e9 }];
+  render(<EconomyClient />);
+  expect(await screen.findByRole("heading", { name: "WoW Token" })).toBeVisible();
+  tokens = [];
 });
 
 test("one day of totals is shown as figures, not as a chart", async () => {
