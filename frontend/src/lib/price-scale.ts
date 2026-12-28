@@ -11,21 +11,15 @@ const SPIKE_RATIO = 1.4;
 const MAX_SPIKE_SHARE = 0.08;
 const LABEL_SPACING = 0.07;
 
-/** Supply keeps to this share of a chart's height, below the prices, with some air between the two. */
-const SUPPLY_SHARE = 0.24;
-const SUPPLY_ROOM = 0.3;
 const ROUND_TOPS = [1, 2, 3, 4, 5, 6, 8, 10];
 
-/** Vertical scale that keeps supply bars at the foot of a price chart: zero is the floor, and only the marks up to `top` are named. */
-export function supplyScale(values: readonly number[]): { ticks: number[]; domain: [number, number] } {
+/** Vertical scale for supply bars: from zero to the first round value that holds the tallest one. */
+export function supplyScale(values: readonly number[]): { ticks: number[]; top: number } {
   const largest = Math.max(1, ...values);
   const power = 10 ** Math.floor(Math.log10(largest));
   const top = ROUND_TOPS.find((factor) => factor * power >= largest)! * power;
-  return { ticks: top % 2 === 0 ? [0, top / 2, top] : [0, top], domain: [0, top / SUPPLY_SHARE] };
+  return { ticks: niceTicks(0, top), top };
 }
-
-/** Lower end of a price axis that leaves room for supply under its lowest price. */
-export const aboveSupply = (bottom: number, top: number) => bottom - (top - bottom) * SUPPLY_ROOM / (1 - SUPPLY_ROOM);
 
 /** Round values (1, 2 or 5 times a power of ten) inside a range, about five of them. */
 export function niceTicks(bottom: number, top: number): number[] {

@@ -2,18 +2,16 @@
 
 import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { DetailRecords } from "@/components/Detail";
 import Hint from "@/components/Hint";
 import { Notice } from "@/components/Panel";
 import { type Item } from "@/lib/api";
 import TimeRangeTabs from "@/app/TimeRangeTabs";
 import HistoryLineChart from "@/app/HistoryLineChart";
-import type { HistoryColumn } from "@/app/HistoryRecords";
 import HistoryLink from "@/app/HistoryLink";
 import { formatHistoryTime, HISTORY_RANGES, isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
 import { updateHistoryQuery, useHistoryRange } from "@/lib/history-view";
 import { hasRealmHistory, useItemDetail } from "@/features/item-detail";
-import { FOREVER, marketRegion } from "@/lib/game";
+import { FOREVER } from "@/lib/game";
 import { useSelectedRealm } from "@/lib/selected-realm";
 import { compactGold, formatPrice } from "@/lib/money";
 import styles from "./ItemMarket.module.css";
@@ -25,7 +23,6 @@ const measures = {
 } as const;
 type Measure = keyof typeof measures;
 const DAILY_RANGES = HISTORY_RANGES.filter(({ value }) => isDailyHistoryRange(value));
-const money = (value: string | number | boolean) => formatPrice(Number(value));
 
 export default function ItemHistory({ item }: { item: Item }) {
   const realmHistory = item.marketType === "realm";
@@ -54,17 +51,6 @@ export default function ItemHistory({ item }: { item: Item }) {
     avg_price: point.avg_price, median_price: point.median_price, quantity: point.total_quantity,
     value: point.min_price === null || point.total_quantity === null ? null : point.min_price * point.total_quantity }));
   const selectedSeries = compare ? [measures.lowest, measures.average, ...(!daily && prices.some((point) => point.median_price !== null) ? [measures.median] : [])] : [selectedMeasure];
-  const columns: HistoryColumn[] = [
-    { key: "min_price", label: daily ? "Daily low" : "Lowest", csvLabel: "lowest_copper", format: money },
-    ...(dailyOnly ? [] : [{ key: "avg_price", label: "Weighted average", csvLabel: "weighted_average_copper", format: money }]),
-    ...(!daily ? [{ key: "median_price", label: "Median", csvLabel: "median_copper", format: money }] : []),
-    ...(dailyOnly ? [] : [{ key: "max_price", label: daily ? "Daily high" : "Highest", csvLabel: "highest_copper", format: money }]),
-    { key: "total_quantity", label: daily ? "Average listed" : "Listed", csvLabel: daily ? "average_units_available" : "units_available" },
-    ...(daily && !dailyOnly ? [
-      { key: "sample_count", label: "Samples", csvLabel: "sample_count" },
-      { key: "average_is_exact", label: "Average precision", csvLabel: "average_is_exact", format: (value: string | number | boolean) => value ? "Exact" : "Approximate" },
-    ] : []),
-  ];
 
   function setMeasure(value: string) {
     updateHistoryQuery({ measure: value === "lowest" ? null : value,
@@ -72,7 +58,7 @@ export default function ItemHistory({ item }: { item: Item }) {
   }
 
   const chart = compare ? "Listing prices" : selectedMeasure.label;
-  return <><section className="panel detail-chart" aria-label="Price history">
+  return <section className="panel" aria-label="Price history">
     <div className="panel-head">
       <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${dailyOnly && !FOREVER ? " The usual lowest price across all realms." : ""}${realmHistory ? " All versions of the item are combined." : ""}`}>Price history</Hint> · {scope}</h2>
       {latest && !dailyOnly && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
@@ -84,8 +70,8 @@ export default function ItemHistory({ item }: { item: Item }) {
     </div>
     {detail.status === "selection-required" ? <Notice>Pick a realm at the top to see its price history.</Notice>
       : detail.status === "error" ? <div className={styles.empty} role="alert"><p>Price history did not load.</p><button type="button" className="button" onClick={detail.retry}>Retry history</button></div>
-      : detail.status === "loading" ? <div className="grid min-h-[34rem] place-items-center text-muted" role="status">Loading price history…</div>
-      : <div className="flex flex-1 flex-col p-3">
+      : detail.status === "loading" ? <div className="grid min-h-105 place-items-center text-muted" role="status">Loading price history…</div>
+      : <div className="p-3">
         {detail.status === "refresh-error" && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
           <p className="text-negative">History did not refresh. Showing previously loaded history.</p>
           <button type="button" className="button" onClick={detail.retry}>Retry history</button>
@@ -105,11 +91,7 @@ export default function ItemHistory({ item }: { item: Item }) {
               { key: "value", label: "Listed value", color: "var(--muted)", type: "tip", formatValue: (value) => `${compactGold(value)}g` }]} />
           : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
       </div>}
-  </section>
-  {prices.length > 1 && <DetailRecords id={`${item.id}:${range}:${detail.connectedRealmId}`} rows={prices.map((point) => ({ ...point }))}
-    columns={columns} range={range} filename={`copper-item-${item.id}-${realmHistory ? detail.connectedRealmId : marketRegion()}-${range}`}
-    context={{ item_id: item.id, region: marketRegion(), market: realmHistory ? "realm" : "commodity", connected_realm_id: detail.connectedRealmId ?? "", resolution: currentOnly ? "current" : daily ? "daily" : "hourly" }} />}
-  </>;
+  </section>;
 }
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {

@@ -48,7 +48,7 @@ test("daily summaries keep their UTC calendar date and distinguish years", async
   expect(chart.getByText("03.10.2026")).toBeVisible();
   fireEvent.focus(screen.getByRole("application"));
   fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
-  expect(await chart.findByText("No observation recorded")).toBeVisible();
+  expect(await chart.findByText("No data")).toBeVisible();
   fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
   expect(await chart.findByText("03.10.2026", { selector: "p" })).toBeVisible();
   expect(screen.queryByText(/00:00/)).toBeNull();

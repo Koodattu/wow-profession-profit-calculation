@@ -7,14 +7,14 @@
 .footnote { font-size: 12px; color: var(--muted); line-height: 1.65; }
 .footnote { margin-top: 16px; }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
-.segmented button { min-height: 26px; padding: 0 10px; border-radius: 3px; font-size: 12px; color: var(--muted); }
+.segmented button { min-height: 26px; padding: 0 10px; border-radius: 3px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .segmented button[aria-pressed="true"] { background: #4a3b30; color: var(--foreground); }
 .segmented button:hover:not(:disabled) { color: var(--foreground); }
 .marketSummary { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-right: auto; font-size: 13px; }
 .marketSummary div { display: flex; gap: 6px; }
 .marketSummary dt { color: var(--muted); }
 .marketSummary dd { font-weight: 600; }
-.marketToolbar { justify-content: flex-start; min-height: 36px; padding-bottom: 8px; }
+.marketToolbar { flex-wrap: wrap; gap: 6px 16px; justify-content: flex-start; min-height: 36px; padding-bottom: 8px; }
 .gold { color: var(--gold); }
 .offerSurface { container-type: inline-size; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
@@ -32,7 +32,7 @@
 .sort { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .sort select { background: var(--card); color: var(--foreground); padding: 6px; max-width: 160px; }
 .offerGrid { display: grid; grid-template-columns: minmax(210px, 1.2fr) minmax(180px, 1fr) minmax(170px, 1fr) 64px 22px; gap: 16px; align-items: center; padding: 4px 10px; width: 100%; text-align: left; }
-.onlyVersion { max-height: max(16rem, calc(100dvh - 25rem)); overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; margin-top: 12px; padding: 0 10px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.onlyVersion { max-height: 26rem; overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; margin-top: 12px; padding: 0 10px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
 .onlyVersion .listings { border-top: 0; padding-top: 10px; }
 .onlyVersion .listings h3 { margin-bottom: 6px; }
 .columnHead { font-size: 11px; color: var(--muted); padding-top: 0; padding-bottom: 6px; }
@@ -102,6 +102,17 @@
   .forever.offerGrid { grid-template-columns: minmax(0, 1fr) 92px 92px 54px 50px 16px; gap: 10px; }
   .statCell { display: none; }
   .versionCell .mobileStats { display: block; font-size: 11px; line-height: 1.4; }
+}
+/* In the column beside the chart the number of listings moves under the price. */
+@container (max-width: 520px) {
+  .offerGrid, .noStats.offerGrid { grid-template-columns: minmax(0, 1fr) auto; }
+  .forever.offerGrid { grid-template-columns: minmax(0, 1fr) 76px 76px 50px; }
+  .filter { flex: 1 1 calc(50% - 12px); }
+  .versionCell { gap: 10px; }
+  .versionCell strong, .priceCell strong { font-size: 13px; }
+  .offerGrid > .rowArrow, .offerGrid > :nth-last-child(2) { display: none; }
+  .columnHead > :last-child { display: none; }
+  .priceCell .mobileStats { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); }
 }
 @media (max-width: 780px) {
   .marketToolbar { align-items: center; gap: 8px; flex-wrap: wrap; }

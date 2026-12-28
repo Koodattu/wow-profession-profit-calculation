@@ -239,16 +239,8 @@ The one-time authorized export was run from the repository root with
 for reproduction here: the script refuses to overwrite the existing sample.
 Retain its ledger, including any failed reservations, and reuse the current sample.
 
-After the backend runs, exercise the actual frontend component:
-
-```powershell
-Push-Location frontend
-npm test -- --config experiments/commodity-packing/vitest.config.mts
-$env:COMMODITY_PACKING_DATASET = 'bounded-production'
-npm test -- --config experiments/commodity-packing/vitest.config.mts
-Remove-Item Env:COMMODITY_PACKING_DATASET
-Pop-Location
-```
+The CSV check in the results above ran against a frontend component that has since
+been removed together with the CSV export.
 
 Static checks and existing backend unit tests:
 
@@ -256,10 +248,6 @@ Static checks and existing backend unit tests:
 Push-Location backend
 bun run typecheck
 bun test
-Pop-Location
-Push-Location frontend
-npx tsc --noEmit
-npx eslint experiments/commodity-packing/check.ts experiments/commodity-packing/vitest.config.mts
 Pop-Location
 ```
 
@@ -277,7 +265,6 @@ The source files are:
 | `benchmark.ts` | Paired storage/performance measurement and recovery assertions |
 | `extract_sample.py` | Capped read-only export and cumulative reservation ledger |
 | `run-local.ps1` | Dedicated local Docker runner |
-| `../../../frontend/experiments/commodity-packing/` | Opt-in real CSV component check |
 
 ## Minimum production change proposal
 

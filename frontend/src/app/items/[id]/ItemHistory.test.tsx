@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Item } from "@/lib/api";
 import { selectedRealm } from "@/lib/selected-realm";
@@ -42,7 +42,7 @@ beforeEach(async () => {
   selectedRealm.select(1);
 });
 
-test("a six-month current fallback remains a current quote, while daily records disclose precision", async () => {
+test("a six-month current fallback remains a current quote, while daily records are summed up by day", async () => {
   window.history.replaceState(null, "", "/items/100?range=6m");
   historyRequest.mockResolvedValueOnce(Response.json([{ ...prices[0], resolution: "current", total_quantity: 0 }]));
   render(<ItemDetailClient item={item} />);
@@ -56,9 +56,6 @@ test("a six-month current fallback remains a current quote, while daily records 
   }))));
   fireEvent.click(screen.getByRole("button", { name: "1y" }));
   await screen.findByText("Last day");
-  fireEvent.click(screen.getByRole("button", { name: "View observations (2)" }));
-  expect(screen.getAllByText("Approximate")).toHaveLength(2);
-  expect(screen.getByRole("columnheader", { name: "Samples" })).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: "Price measure" }), { target: { value: "median" } });
   expect(screen.getByText(/no median prices for this range/)).toBeVisible();
 });
@@ -158,7 +155,7 @@ test("a failed refresh discloses retained history and ignores a late response fo
   expect(historyRequest.mock.calls.at(-1)![0].searchParams.get("range")).toBe("30d");
 });
 
-test("a focused seven-day history preserves its settings and exposes every exact observation for reuse", async () => {
+test("a focused seven-day history preserves its settings", async () => {
   historyRequest.mockImplementation(async () => Response.json(Array.from({ length: 26 }, (_, index) => ({
     ...prices[0], time: new Date(Date.UTC(2026, 9, 3, 12 - index)).toISOString(),
     min_price: 30000 - index * 1000, avg_price: 300000 - index * 10000, total_quantity: index * 3,
@@ -171,16 +168,6 @@ test("a focused seven-day history preserves its settings and exposes every exact
   fireEvent.change(screen.getByRole("combobox", { name: "Price measure" }), { target: { value: "average" } });
   expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("30g");
   expect(screen.getByRole("region", { name: "History summary" })).toHaveTextContent("+500%");
-  fireEvent.click(screen.getByText("View observations (26)"));
-  const table = screen.getByRole("table", { name: "Price observations" });
-  expect(within(table).getAllByRole("row")).toHaveLength(26); // header + 25 records
-  fireEvent.click(screen.getByRole("button", { name: "Next observations" }));
-  expect(within(table).getAllByRole("row")).toHaveLength(2);
-  expect(within(table).getByText("50s")).toBeVisible();
-  const csv = decodeURIComponent(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")!.split(",").slice(1).join(","));
-  expect(csv).toContain("lowest_copper");
-  expect(csv).toContain("2026-10-03T12:00:00.000Z");
-  expect(csv.split("\r\n")).toHaveLength(27); // All records, not just the last page.
   view.unmount(); render(<ItemDetailClient item={item} />);
   await screen.findByRole("region", { name: "History summary" });
   expect(screen.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true");

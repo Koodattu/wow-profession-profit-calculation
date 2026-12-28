@@ -1,25 +1,28 @@
-import Change from "@/components/Change";
-import { Fact } from "@/components/Detail";
-import Hint from "@/components/Hint";
-import Money from "@/components/Money";
+import type { ReactNode } from "react";
 import type { ItemInsights, Sales } from "@/lib/api";
 import { FOREVER } from "@/lib/game";
 import { hoursText, SELL_RATE_TIP, SELLS_IN_TIP, sellRateText, SOLD_TIP, soldText } from "@/lib/sales";
+import Change from "./Change";
+import Hint from "./Hint";
+import Money from "./Money";
 
 const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
-/** Everything worth knowing about the price before opening a chart, in one line. */
-export default function ItemFacts({ insights }: { insights: ItemInsights }) {
+/** Everything worth knowing about an item's price besides its chart, one fact to a row. */
+export default function PriceFacts({ insights }: { insights: ItemInsights }) {
   const { stats, sales, reversion, vendorSell, vendorBuy } = insights;
-  if (!stats) return sales ? <SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /> : null;
+  if (!stats) return sales ? <Facts><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></Facts> : null;
   const realm = stats.market === "realm";
   const below = (stats.deviation ?? 0) < 0;
-  return <>
-    <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"} wide><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
+  const changes = ([["Day", stats.change1d], ["Week", stats.change7d], ["Month", stats.change30d], ["3 months", stats.change90d]] as const).filter(([, change]) => change !== null);
+  return <Facts>
+    <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"}><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
     {stats.typical !== null && <Fact label={<Hint title="Usual price" tip="Median daily price of the last 14 days.">Usual</Hint>}><Money value={stats.typical} /> <Change value={stats.deviation} /></Fact>}
-    {([["Day", stats.change1d], ["Week", stats.change7d], ["Month", stats.change30d], ["3 months", stats.change90d]] as const)
-      .map(([label, change]) => change !== null && <Fact key={label} label={label}><Change value={change} /></Fact>)}
+    {changes.length === 1 ? <Fact label={changes[0][0]}><Change value={changes[0][1]} /></Fact>
+      : changes.length > 1 && <div className="my-1 grid auto-cols-fr grid-flow-col rounded border border-border py-1 text-center text-[13px]">
+        {changes.map(([label, change]) => <div key={label}><dt className="text-xs text-muted">{label}</dt><dd><Change value={change} /></dd></div>)}
+      </div>}
     {stats.low30 !== null && stats.high30 !== null && <Fact label="30-day range"><Range low={stats.low30} high={stats.high30} price={stats.price} /></Fact>}
     <Fact label="Listed">{whole(stats.quantity)}{stats.supplyChange !== null && <> <Change value={stats.supplyChange} neutral /></>}</Fact>
     <SalesFacts sales={sales} soldPerDay={stats.movedPerDay} />
@@ -29,7 +32,13 @@ export default function ItemFacts({ insights }: { insights: ItemInsights }) {
     {reversion && <Fact label={<Hint title={below ? "Below its usual price" : "Above its usual price"}
       tip={`${reversion.cases.toLocaleString("en-GB")} cases in the last four months where a commodity was this far from its usual price. On ordinary days: ${percent(reversion.normalRate)}.`}>
       {below ? "Resold at a profit within a week" : "Cheaper a week later"}</Hint>}><strong className={below ? "text-positive" : "text-negative"}>{percent(reversion.rate)}</strong></Fact>}
-  </>;
+  </Facts>;
+}
+
+const Facts = ({ children }: { children: ReactNode }) => <dl aria-label="Price facts">{children}</dl>;
+
+function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return <div className="flex min-h-7 items-center justify-between gap-3"><dt className="text-[13px] text-muted">{label}</dt><dd className="text-right whitespace-nowrap">{children}</dd></div>;
 }
 
 function SalesFacts({ sales, soldPerDay }: { sales?: Sales | null; soldPerDay: number | null }) {

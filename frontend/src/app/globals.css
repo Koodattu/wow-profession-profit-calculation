@@ -195,6 +195,15 @@ p {
   .grid-table .fill { width: 100%; max-width: 0; }
   .grid-table.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
 
+  /* Sums in a narrow card: groups are ruled off, rows are not. */
+  .receipt { width: 100%; font-size: 13px; }
+  .receipt :is(th, td) { height: 30px; font-weight: inherit; text-align: left; white-space: nowrap; }
+  .receipt .num { padding-left: 12px; text-align: right; }
+  .receipt tr { position: relative; }
+  .receipt tr:has(.row-link):hover { background: var(--card-hover); }
+  .receipt tbody + tbody tr:first-child > * { height: 36px; border-top: 1px solid var(--border); }
+  .receipt tbody:last-child tr:first-child > * { height: 46px; }
+
   .sort-button {
     display: inline-flex;
     align-items: center;
@@ -218,30 +227,21 @@ p {
     .fill-page .fill-column { min-height: 0; flex: 1; }
     .fill-column { display: flex; flex-direction: column; }
     .fill-column > .scroll-area { min-height: 0; flex: 1; }
-    /* Chart pages grow to the bottom of the window, and scroll as a whole when it is too low for them. */
-    main:has(> .tall-page) { display: flex; flex-direction: column; }
-    .tall-page { flex: 1 0 auto; }
   }
-  /* Item and recipe pages: what it is on the left, how its price moved on the right. */
-  .detail { display: grid; flex: 1; align-content: start; gap: 12px; }
-  .detail > * { min-width: 0; }
-  .detail-side { display: grid; align-content: start; gap: 12px; }
-  .detail-chart { display: flex; flex-direction: column; }
-  @media (min-width: 80rem) {
-    .detail { align-content: stretch; grid-template-columns: minmax(0, clamp(28rem, 36vw, 42rem)) minmax(0, 1fr); grid-template-rows: auto 1fr; }
-    .detail-side,
-    .detail-records { grid-column: 1; }
-    /* Stays in view beside a list that is longer than the window. */
-    .detail-chart { position: sticky; top: 6.5rem; grid-column: 2; grid-row: 1 / -1; align-self: start; height: 100%; max-height: max(30rem, calc(100dvh - 12.5rem)); }
-    .detail:not(:has(> .detail-side)) .detail-records { grid-row: 1 / -1; }
-    .detail:not(:has(> .detail-side, > .detail-records)) .detail-chart { grid-column: 1 / -1; }
-    .detail:not(:has(> .detail-chart)) .detail-side { grid-column: 1 / -1; }
-    .detail-records { align-self: start; }
-    .detail-records:has([aria-expanded="true"]) { display: flex; flex-direction: column; align-self: stretch; min-height: 16rem; }
-    /* Takes the room that is left without asking for more. */
-    .detail-records > .scroll-area { flex: 1 1 0; min-height: 0; height: 0; }
+  /* Item and recipe pages: what it is on the left, how its price moved in the middle, what surrounds it on the right. */
+  .detail { --card-width: 22rem; display: grid; align-items: start; gap: 12px; }
+  .detail > * { display: grid; min-width: 0; align-content: start; gap: 12px; }
+  .detail-listings { --card-width: 28rem; }
+  @media (min-width: 64rem) {
+    .detail { grid-template-columns: var(--card-width) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .detail-main { grid-column: 2; grid-row: 1 / -1; }
   }
-  @media (min-width: 1600px) { .detail-chart { top: 4rem; max-height: max(30rem, calc(100dvh - 9.875rem)); } }
+  @media (min-width: 100rem) {
+    .detail { --card-width: 24rem; }
+    .detail-listings { --card-width: 29rem; }
+    .detail:has(> aside) { grid-template-columns: var(--card-width) minmax(0, 1fr) 20rem; }
+    .detail > aside { grid-column: 3; grid-row: 1 / -1; }
+  }
   .scroll-area { overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 
   /* Controls */
