@@ -32,6 +32,10 @@ _Avoid_: Average price, fair value
 How a listing that is gone ended: sold, expired or cancelled. Blizzard never publishes this, so it is worked out from two consecutive Market Observations and counted in units per item and day.
 _Avoid_: Sale, transaction
 
+**Sold a Day**:
+Units counted as sold in Listing Outcomes. Until two days are counted, and only then, it is estimated from falls in the listed quantity.
+_Avoid_: Volume, demand
+
 **Sell Rate**:
 The share of units that sold among all units whose listing ended in the last two weeks.
 _Avoid_: Success rate, demand

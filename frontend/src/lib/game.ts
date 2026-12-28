@@ -2,6 +2,7 @@
 export const FOREVER = process.env.NEXT_PUBLIC_GAME === "forever";
 /** Where this build lives on the site. */
 export const BASE_PATH = FOREVER ? "/forever" : "";
+export const SITE_URL = "https://wow.koodattu.dev";
 /** Both games share one browser storage, and their item IDs mean different things. */
 export const storageKey = (name: string) => `copper-${FOREVER ? "forever-" : ""}${name}`;
 

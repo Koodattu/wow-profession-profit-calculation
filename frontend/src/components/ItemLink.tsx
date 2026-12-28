@@ -16,15 +16,18 @@ export function Rank({ value }: { value: number | null | undefined }) {
   return value ? <img src={`https://wow.zamimg.com/images/wow/TextureAtlas/live/professions-chaticon-quality-12-tier${value}.png`} alt={`Rank ${value}`} width={22} height={22} loading="lazy" className="rank" /> : null;
 }
 
-/** Text such as "Conc R1→R2" with the ranks drawn as the game draws them. */
+/** Text such as "R1 materials" with the ranks drawn as the game draws them. */
 export function RankedText({ children }: { children: string }) {
-  return <>{children.split(/R([12])/).map((part, index) => index % 2 ? <Rank key={index} value={Number(part)} /> : part === "→" ? <span key={index} className="px-1.5">→</span> : part)}</>;
+  return <>{children.split(/R([12])/).map((part, index) => index % 2 ? <Rank key={index} value={Number(part)} /> : part)}</>;
 }
+
+/** The tooltip of a pet cage is the same for every pet. */
+const PET_CAGE_ITEM_ID = 82_800;
 
 export default function ItemLink({ item, href, size, children }: { item: ItemIdentity; href?: string; size?: number; children?: React.ReactNode }) {
   return <span className="flex min-w-0 items-center gap-2">
     <ItemIcon icon={item.icon} quality={item.itemQuality} size={size} />
-    <WowheadLink href={href ?? `/items/${item.id}`} about={["item", item.id]} className={`row-link min-w-0 ${getItemQualityClass(item.itemQuality)}`}><ItemName>{item.name}</ItemName></WowheadLink>
+    <WowheadLink href={href ?? `/items/${item.id}`} about={item.id === PET_CAGE_ITEM_ID ? null : ["item", item.id]} className={`row-link min-w-0 ${getItemQualityClass(item.itemQuality)}`}><ItemName>{item.name}</ItemName></WowheadLink>
     <Rank value={item.qualityRank} />
     {children}
   </span>;

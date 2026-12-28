@@ -15,11 +15,11 @@ vi.mock("next/navigation", async () => {
 
 const profession: ProfessionDetail = { id: 1, name: "Alchemy", expansion: "Midnight",
   categories: [{ id: 10, name: "Potions", professionId: 1, topCategoryId: null, topCategoryName: null }] };
-/** Sort buttons repeat in every scenario, in the order Pure R1, Pure R2, Conc. */
+/** Sort buttons repeat in every scenario, in the order of the ways to craft. */
 const sortBy = (label: string, scenarioIndex: number) => fireEvent.click(screen.getAllByRole("button", { name: label })[scenarioIndex]);
 function scenario(key: string, profit: number | null): RankScenario {
   return { scenarioKey: key, reagentRank: 1, outputRank: 1, cost: { totalCost: 10000, reagents: [] },
-    outputItemId: 20, outputItemName: "Potion", outputItemQuality: 1, outputQuantity: 5,
+    outputItemId: key.endsWith(":2") ? 21 : 20, outputItemName: "Potion", outputItemQuality: 1, outputQuantity: 5,
     outputUnitPrice: null, outputTotalPrice: profit === null ? null : profit + 10000, profit };
 }
 
@@ -46,7 +46,7 @@ test.each(["", "?compare=0&scenario=rank%3A2%3A2", "?compare=1"])("shows all sce
   render(<ProfessionClient profession={profession} />);
   const recipe = await screen.findByRole("link", { name: "Alpha potion" });
   const table = screen.getByRole("table");
-  for (const name of ["Pure Rank 1", "Pure Rank 2", "Conc Rank 1→Rank 2"]) {
+  for (const name of ["Rank 1 materials", "Rank 2 materials", "Rank 1 materials, concentration"]) {
     expect(within(table).getByRole("columnheader", { name })).toBeVisible();
   }
   const row = recipe.closest("tr")!;
@@ -61,6 +61,16 @@ test.each(["", "?compare=0&scenario=rank%3A2%3A2", "?compare=1"])("shows all sce
   ]);
 });
 
+test("an item without ranks shows its one price once", async () => {
+  const gear = (key: string) => ({ ...scenario(key, 20000), outputItemId: 20 });
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json([
+    { recipeId: 101, recipeName: "Bronze sword", categoryId: 10, qualityTierType: "simple", scenarios: ["rank:1:1", "rank:2:2", "rank:1:2"].map(gear) },
+  ]));
+  render(<ProfessionClient profession={profession} />);
+  const row = (await screen.findByRole("link", { name: "Bronze sword" })).closest("tr")!;
+  expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["1g", "3g", "+1g 85s", "185%", "One price for every quality"]);
+});
+
 test("a demand column shows up once any recipe has a value for it", async () => {
   const market = { typical: 20000, change7d: null, movedPerDay: 12, spark: [] };
   vi.mocked(fetch).mockResolvedValueOnce(Response.json([
@@ -68,7 +78,7 @@ test("a demand column shows up once any recipe has a value for it", async () => 
     { recipeId: 102, recipeName: "Beta potion", categoryId: 10, scenarios: [scenario("rank:1:1", 50000)] },
   ]));
   render(<ProfessionClient profession={profession} />);
-  const demand = (name: string) => within(screen.getByRole("link", { name }).closest("tr")!).getAllByRole("cell").slice(12).map((cell) => cell.textContent);
+  const demand = (name: string) => within(screen.getByRole("link", { name }).closest("tr")!).getAllByRole("cell").slice(-2).map((cell) => cell.textContent);
   await screen.findByRole("link", { name: "Alpha potion" });
   expect(demand("Alpha potion")).toEqual(["10g", "12"]);
   expect(demand("Beta potion")).toEqual(["–", "–"]);
@@ -91,7 +101,7 @@ test("search, selected-scenario ranking and positive filtering keep unknown pric
   expect(within(link.closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
     "1g", "6g", "+4g 70s", "470%", "1g", "7g", "+5g 65s", "565%", "–", "–", "–", "–",
   ]);
-  expect(screen.getByRole("columnheader", { name: "Conc Rank 1→Rank 2" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Rank 1 materials, concentration" })).toBeVisible();
   expect(new URL(link.getAttribute("href")!, window.location.origin).searchParams.get("from")).toBe(`/professions/1${window.location.search}`);
   view.unmount(); render(<ProfessionClient profession={profession} />);
   await screen.findByRole("link", { name: "Beta potion" });

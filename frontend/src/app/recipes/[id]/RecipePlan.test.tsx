@@ -66,7 +66,7 @@ test("plan inspection returns to saved choices and ingredient links retain the r
 });
 
 async function crafting() {
-  const table = await screen.findByRole("table", { name: "Pure R1 cost and profit" });
+  const table = await screen.findByRole("table", { name: "R1 materials cost and profit" });
   return within(table).getAllByRole("row").map((row) => row.textContent);
 }
 const RECEIPT = ["3×Test herb6g2g each", "Materials6g1g 20s each", "Sells for ×510g2g each", "Auction cut−50s", "Profit58% margin+3g 50s"];
@@ -122,20 +122,20 @@ test("a recipe can add a whole number of crafts without confusing them with outp
   localStorage.removeItem("copper-craft-plan-v1");
   render(<RecipeDetailClient recipeId={101} />);
   fireEvent.change(await screen.findByRole("spinbutton", { name: "Crafts to add" }), { target: { value: "3" } });
-  fireEvent.click(await screen.findByRole("button", { name: "Add Pure R1 to plan" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add R1 materials to plan" }));
   expect(await screen.findByRole("status")).toHaveTextContent("Added 3 crafts");
   expect(JSON.parse(localStorage.getItem("copper-craft-plan-v1")!).entries).toEqual([
     { recipeId: 101, scenarioKey: "rank:1:1", crafts: 3 },
   ]);
   expect(screen.getByText(/15 output items/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Add Pure R1 to plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add R1 materials to plan" }));
   expect(JSON.parse(localStorage.getItem("copper-craft-plan-v1")!).entries).toEqual([
     { recipeId: 101, scenarioKey: "rank:1:1", crafts: 6 },
   ]);
   fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts to add" }), { target: { value: "10000" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add Pure R1 to plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add R1 materials to plan" }));
   expect(screen.getByRole("alert")).toHaveTextContent("exceed 10,000 crafts");
   expect(JSON.parse(localStorage.getItem("copper-craft-plan-v1")!).entries[0].crafts).toBe(6);
   fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts to add" }), { target: { value: "1.5" } });
-  expect(screen.getByRole("button", { name: "Add Pure R1 to plan" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Add R1 materials to plan" })).toBeDisabled();
 });

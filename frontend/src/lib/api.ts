@@ -337,6 +337,8 @@ export interface PricePoint {
 
 export interface ItemWithPrice {
   id: number;
+  /** Name of the caged pet the row is about. */
+  pet?: string;
   name: string;
   icon?: string | null;
   stats?: ItemStats | null;
@@ -403,6 +405,7 @@ export interface ItemListResponse {
 }
 
 export interface SearchResult {
+  pets: { itemId: number; name: string; icon: string; quality: number | null; price: number }[];
   items: Array<ItemSummary & { price: number | null }>;
   recipes: {
     id: number;
@@ -464,8 +467,20 @@ export function fetchGearVariants(itemId: number, pet?: string): Promise<GearVar
   return apiFetch(`/api/items/${itemId}/variants${pet === undefined ? "" : `?${new URLSearchParams({ pet })}`}`);
 }
 
-export function fetchListedPets(): Promise<{ pets: string[] }> {
-  return apiFetch("/api/items/pets");
+export interface ListedPet {
+  name: string;
+  icon: string;
+  quality: number | null;
+  /** Lowest price on the chosen realm. */
+  price: number | null;
+  /** Median over all EU realms. */
+  usual: number;
+  listed: number;
+  realms: number;
+}
+
+export function fetchListedPets(connectedRealmId?: number): Promise<{ pets: ListedPet[] }> {
+  return apiFetch(`/api/items/pets${qs({ connectedRealmId: connectedRealmId?.toString() })}`);
 }
 
 export function fetchGearListings(itemId: number, realmId: number, variant: string, page: number): Promise<GearListingsResponse> {

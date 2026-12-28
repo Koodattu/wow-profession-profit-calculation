@@ -20,7 +20,7 @@ import { netProfit, type ProfessionDetail, type ProfessionRecipeCost, type RankS
 import { BASE_PATH, FOREVER, recipeWowhead } from "@/lib/game";
 import { professionIcon } from "@/lib/game-icons";
 import { getItemQualityClass } from "@/lib/item-quality";
-import { NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
+import { hasRankedOutput, NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
 import { SOLD_TIP, soldText } from "@/lib/sales";
 
 const METRICS = [["cost", "Cost"], ["output", "Sells for"], ["profit", "Profit"], ["margin", "Margin"]] as const;
@@ -168,12 +168,15 @@ function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount }: { recipe
     <span className="flex flex-wrap gap-x-6 whitespace-normal py-1"><span className="text-muted">Profit by input</span>
       {projection.scenarios.map((entry) => <span key={entry.scenarioKey} className="whitespace-nowrap"><span className="text-muted">{entry.label}</span> <span><Money value={metric(entry.scenario, "profit")} signed /></span></span>)}
     </span></td></tr>;
-  const profits = projection.scenarios.map(({ scenario }) => metric(scenario, "profit"));
+  // Without ranks the item has one price, so the other columns would repeat it against dearer materials.
+  const ranked = hasRankedOutput(recipe);
+  const scenarios = ranked ? projection.scenarios : projection.scenarios.slice(0, 1);
+  const profits = scenarios.map(({ scenario }) => metric(scenario, "profit"));
   const best = Math.max(...profits.map((profit) => profit ?? -Infinity));
   return <tr>
     {name}
     {WITH_MATERIALS && <td className="border-l border-border/60 max-sm:hidden min-[100rem]:w-full min-[100rem]:max-w-0"><Materials reagents={recipe.scenarios[0]?.cost.reagents ?? []} named /></td>}
-    {projection.scenarios.map(({ scenarioKey, scenario }, index) => {
+    {scenarios.map(({ scenarioKey, scenario }, index) => {
       const margin = metric(scenario, "margin");
       const winner = profits[index] === best && best > 0 && profits.filter((profit) => profit !== null).length > 1;
       return <Fragment key={scenarioKey}>
@@ -183,6 +186,7 @@ function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount }: { recipe
         <Cell className="text-muted">{margin === null ? "–" : `${Math.round(margin * 100).toLocaleString("en-GB").replace("-", "−")}%`}</Cell>
       </Fragment>;
     })}
+    {scenarios.length < projection.scenarios.length && <td colSpan={(projection.scenarios.length - 1) * METRICS.length} className="border-l border-border/60 text-center text-xs text-muted">{recipe.qualityTierType === "none" ? "No ranks" : "One price for every quality"}</td>}
     {demand.map(({ key, has, show }, index) => <td key={key} className={`${key === "trend" ? "" : "num"} ${index === 0 ? "border-l border-border/60" : ""}`}>
       {market && has(market) ? show(market, quantity) : key !== "trend" && <span className="text-muted">–</span>}
     </td>)}

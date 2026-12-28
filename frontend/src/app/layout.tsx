@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Marcellus } from "next/font/google";
 import Link from "next/link";
-import { FOREVER } from "@/lib/game";
+import CoinArt from "@/components/CoinArt";
+import { FOREVER, SITE_URL } from "@/lib/game";
 import { START_SCRIPT } from "@/lib/start-script";
 import GameSwitch from "./GameSwitch";
 import GlobalSearch from "./GlobalSearch";
@@ -25,6 +26,8 @@ const marcellus = Marcellus({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  openGraph: { type: "website", siteName: FOREVER ? "Copper Forever" : "Copper" },
   title: FOREVER ? { default: "Copper: WoW Forever auction house prices and crafting (EU)", template: "%s · Copper Forever" }
     : { default: "Copper: WoW auction house prices and flips (EU)", template: "%s · Copper" },
   description: `EU auction house price movers, flips, crafting profits and a watchlist for World of Warcraft${FOREVER ? " Forever" : ""}.`,
@@ -44,7 +47,7 @@ export default function RootLayout({
         <header className="top-0 z-40 border-b border-border bg-raised lg:sticky">
           <div className="mx-auto flex min-h-13 max-w-480 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pt-2 lg:gap-x-4 lg:px-4 min-[1600px]:flex-nowrap min-[1600px]:pt-0">
             <Link href="/" className="flex shrink-0 items-center gap-2 text-foreground" aria-label="Copper, front page">
-              <Coin />
+              <span aria-hidden="true"><CoinArt size={26} /></span>
               <span className="font-title hidden text-xl leading-none sm:block">Copper</span>
             </Link>
             <GameSwitch />
@@ -64,13 +67,4 @@ export default function RootLayout({
       </body>
     </html>
   );
-}
-
-function Coin() {
-  return <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-    <circle cx="16" cy="16" r="15" fill="#7a3f1d" />
-    <circle cx="16" cy="15" r="14" fill="#d98a58" />
-    <circle cx="16" cy="15" r="10.5" fill="none" stroke="#8c4a24" strokeWidth="1.5" />
-    <path d="M20.2 11.2a5.6 5.6 0 1 0 0 7.6" fill="none" stroke="#5d2d12" strokeWidth="2.6" strokeLinecap="round" />
-  </svg>;
 }

@@ -16,6 +16,9 @@ const DAYS_NEEDED = 2;
 const MIN_SOLD = 10;
 const SELL_RATE_TIP = "Share of listings like this that sell. The rest expire or are cancelled.";
 
+/** When two days will have been counted, in the visitor's own time. */
+const firstFlips = (days: number) => new Date(Date.now() + (DAYS_NEEDED - days) * 86_400_000).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+
 const fullName = ({ item, suffix }: GearFlip) => suffix ? `${item.name} ${suffix}` : item.name;
 const timesText = (factor: number) => `${factor.toFixed(1)}×`;
 
@@ -26,7 +29,7 @@ export default function GearFlips({ head, from }: { head: ReactNode; from: strin
   const { data } = flips;
   return <FlipsPage head={<>{head}<FlipFilters choices={data?.choices} /></>}>
     {flips.failed ? <Notice alert retry={flips.retry}>Flips did not load.</Notice> : !data ? <Notice>Looking for flips…</Notice>
-      : data.days < DAYS_NEEDED ? <Notice>Sales have been counted for less than three days. Flips show up here after that.</Notice>
+      : data.days < DAYS_NEEDED ? <Notice>Gear flips need two full days of counted sales. The first ones show up here {firstFlips(data.days)}.</Notice>
       : <div className="fill-column gap-px bg-border lg:flex-row">
         <Deals flips={data.flips} from={from} />
         {data.endings.length > 0 && <Endings endings={data.endings} ranges={data.levels} />}
@@ -56,7 +59,7 @@ function Deals({ flips, from }: { flips: GearFlip[]; from: string }) {
           {header("Others listed", "competing", "Listings you would compete with.", "asc")}
         </tr></thead>
         <tbody>{rows.map((row) => <tr key={`${row.item.id}:${row.suffix}`}>
-          <td className="max-w-96 min-w-64"><ItemLink item={{ ...row.item, name: fullName(row) }} href={`/items/${row.item.id}${from}`} /></td>
+          <td className="item-cell"><ItemLink item={{ ...row.item, name: fullName(row) }} href={`/items/${row.item.id}${from}`} /></td>
           <td className="num font-medium"><Money value={row.buyPrice} /></td><td className="num"><Money value={row.sellPrice} /></td>
           <td className="num font-medium"><Money value={row.profit} signed /></td><td className="num">{percent(row.roi)}</td>
           <SellRateCell value={row.sellRate} />

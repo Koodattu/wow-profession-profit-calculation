@@ -18,10 +18,10 @@ export function condense(values: ReadonlyArray<number | null>, count: number): A
   });
 }
 
-/** Shape of the last weeks, without axes. Values beyond the usual range are held at the edge so one spike cannot flatten the rest. */
+/** Shape of the last weeks, without axes, in one colour: it may show another period than the change beside it. Values beyond the usual range are held at the edge so one spike cannot flatten the rest. */
 export default function Sparkline({ values, width = 72, height = 20, stretch = false }: {
   values: ReadonlyArray<number | null>; width?: number; height?: number;
-  /** Fills the width it is given, in one colour: for a cost, up is not good and down is not bad. */
+  /** Fills the width it is given. */
   stretch?: boolean;
 }) {
   const known = knownDays(values);
@@ -37,9 +37,7 @@ export default function Sparkline({ values, width = 72, height = 20, stretch = f
     path += `${drawing ? "L" : "M"}${(2 + index * step).toFixed(1)} ${y(value).toFixed(1)}`;
     drawing = true;
   });
-  const last = known.at(-1)!;
-  const tone = last > known[0] * 1.02 ? "var(--positive)" : last < known[0] * 0.98 ? "var(--negative)" : "var(--muted)";
   return <svg width={stretch ? "100%" : width} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio={stretch ? "none" : undefined} aria-hidden="true" className="flex-none">
-    <path d={path} fill="none" stroke={stretch ? "var(--chart-secondary)" : tone} strokeWidth="1.5" strokeLinejoin="round" vectorEffect={stretch ? "non-scaling-stroke" : undefined} />
+    <path d={path} fill="none" stroke="var(--chart-secondary)" strokeWidth="1.5" strokeLinejoin="round" vectorEffect={stretch ? "non-scaling-stroke" : undefined} />
   </svg>;
 }

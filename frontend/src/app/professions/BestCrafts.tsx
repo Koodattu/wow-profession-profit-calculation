@@ -61,7 +61,7 @@ export default function BestCrafts() {
             {withPotential && header("Potential a day", "potential", "Profit from supplying 5% of the units sold a day.")}
           </tr></thead>
           <tbody>{rows.map((craft) => <tr key={craft.recipeId}>
-            <td className="max-w-96 min-w-64"><ItemLink item={{ ...craft.item, name: craft.recipeName, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`}>
+            <td className="item-cell"><ItemLink item={{ ...craft.item, name: craft.recipeName, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`}>
               {craft.outputQuantity > 1 && <span className="text-xs text-muted">×{craft.outputQuantity}</span>}</ItemLink></td>
             <td><span className="flex items-center gap-2 text-muted"><ItemIcon icon={professionIcon(craft.professionName)} size={18} />{professionShortName(craft.professionName)}</span></td>
             {!FOREVER && <td>{craft.hasRanks && <Rank value={craft.reagentRank} />}</td>}

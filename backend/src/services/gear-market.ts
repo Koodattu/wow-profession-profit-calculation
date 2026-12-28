@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { game } from "../config/game";
 import { DEFAULT_REGION } from "../config/regions";
 import { db } from "../db";
@@ -9,17 +9,6 @@ import { getGearData } from "./gear-data";
 import { decodeGear } from "./gear-decoder";
 import { foreverGear, petSpeciesIds, petVersion, suffixBonus, type PetVersion } from "./item-catalog";
 import { getSales, type Sales } from "./sales";
-
-const PET_CAGE_ITEM_ID = 82_800;
-
-/** Names of the battle pets currently for sale, for choosing one before loading its listings. */
-export async function getListedPetNames(regionId = DEFAULT_REGION) {
-  const rows = await db.selectDistinct({ petSpeciesId: realmVariants.petSpeciesId }).from(realmLatest)
-    .innerJoin(realmVariants, eq(realmLatest.variantId, realmVariants.id))
-    .where(and(eq(realmLatest.regionId, regionId), eq(realmLatest.itemId, PET_CAGE_ITEM_ID), isNotNull(realmVariants.petSpeciesId)));
-  const names = rows.flatMap((row) => petVersion({ ...row, petLevel: null, petQualityId: null })?.name ?? []);
-  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
-}
 
 /** Forever gear has fixed stats. Versions differ only by the random suffix in their name. */
 function describeForeverGear(itemId: number, bonusLists: number[]) {

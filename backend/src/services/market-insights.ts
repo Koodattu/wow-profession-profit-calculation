@@ -1,5 +1,5 @@
 import { catalogItem } from "./item-catalog";
-import { median, type ItemStats, type MarketAnalytics } from "./market-analytics";
+import { median, unitsBought, unitsMoved, type ItemStats, type MarketAnalytics } from "./market-analytics";
 import { AUCTION_CUT } from "./profit-policy";
 import { serverHourOfWeek, weekdayOf } from "./server-time";
 
@@ -140,10 +140,12 @@ function dailyTotals(analytics: MarketAnalytics, members: ItemStats[]) {
     if (day === undefined) continue;
     let sum = 0;
     let known = 0;
-    summary.itemIds.forEach((itemId, row) => {
+    summary.hourlyIds.forEach((itemId, row) => {
       const value = typical.get(itemId);
-      if (value === undefined || Number.isNaN(summary.moved[row]!)) return;
-      sum += summary.moved[row]! * value;
+      if (value === undefined) return;
+      const units = unitsMoved(summary.hourlyQuantity.subarray(row * 24, (row + 1) * 24));
+      if (Number.isNaN(units)) return;
+      sum += units * value;
       known++;
     });
     // A day where most items are missing would look like a crash.
@@ -169,16 +171,13 @@ function hourlyActivity(analytics: MarketAnalytics, members: ItemStats[]): (numb
     summary.hourlyIds.forEach((itemId, row) => {
       const price = typical.get(itemId);
       if (price === undefined) return;
-      let before = lastQuantity.get(itemId) ?? NaN;
-      for (let hour = 0; hour < 24; hour++) {
-        const quantity = summary.hourlyQuantity[row * 24 + hour]!;
-        if (!Number.isNaN(before) && !Number.isNaN(quantity)) {
-          moved[hour]! += Math.max(0, before - quantity) * price;
-          known[hour]!++;
-        }
-        before = quantity;
-      }
-      next.set(itemId, before);
+      const quantities = [lastQuantity.get(itemId) ?? NaN, ...summary.hourlyQuantity.subarray(row * 24, (row + 1) * 24)];
+      unitsBought(quantities).forEach((units, hour) => {
+        if (Number.isNaN(units)) return;
+        moved[hour]! += units * price;
+        known[hour]!++;
+      });
+      next.set(itemId, quantities.at(-1)!);
     });
     lastQuantity = next;
     for (let hour = 0; hour < 24; hour++) {

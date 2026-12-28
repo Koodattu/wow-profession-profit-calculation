@@ -44,6 +44,8 @@ export default function ItemHistory({ item, costs, costsFailed = false, onRetryC
   const latest = prices[0];
   const first = prices.at(-1);
   const currentOnly = latest?.resolution === "current";
+  // The price facts already give the changes of the lowest price, against steadier prices than one hour. They know nothing of a single realm.
+  const withChange = measure !== "lowest" || realmHistory && !dailyOnly && !FOREVER;
   const daily = !currentOnly && isDailyHistoryRange(range);
   const selectedMeasure = measures[measure];
   const latestValue = latest?.[selectedMeasure.key] ?? null;
@@ -87,7 +89,7 @@ export default function ItemHistory({ item, costs, costsFailed = false, onRetryC
         </div>}
         {latest && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]" role="region" aria-label="History summary">
           <Figure label={currentOnly ? "Now" : daily ? "Last day" : "Latest"}>{latestValue === null ? "No listings" : formatPrice(latestValue)}</Figure>
-          {change !== null && firstValue !== null && <>
+          {withChange && change !== null && firstValue !== null && <>
             <Figure label={`Since ${formatHistoryTime(first!.time, range)}`}>{formatPrice(firstValue)}</Figure>
             <Figure label="Change">{change > 0 ? "+" : ""}{formatPrice(change)}{percent !== null && ` (${percent > 0 ? "+" : ""}${percent.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%)`}</Figure>
           </>}

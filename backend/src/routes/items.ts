@@ -7,7 +7,9 @@ import { browseItems, getItemFilterOptions, parseItemFilters } from "../services
 import { getItemMarketHistory, isHistoryRange, type MarketHistoryType } from "../services/market-history";
 import { getItemInsights } from "../services/item-insights";
 import { withIcon } from "../services/item-summaries";
-import { getGearListings, getGearVariants, getListedPetNames } from "../services/gear-market";
+import { getGearListings, getGearVariants } from "../services/gear-market";
+import { getObservation } from "../services/market-analytics";
+import { getListedPets } from "../services/pet-market";
 import { isDatabaseId, requestRegion } from "./validation";
 
 const itemRoutes = new Hono();
@@ -24,10 +26,16 @@ itemRoutes.get("/filters", async (c) => {
 });
 
 itemRoutes.get("/pets", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  const realm = c.req.query("connectedRealmId");
+  const connectedRealmId = realm ? Number(realm) : undefined;
+  if (realm && !isDatabaseId(connectedRealmId)) return c.json({ error: "Invalid connected realm ID" }, 400);
   try {
-    const pets = await getListedPetNames();
-    c.header("Cache-Control", "public, max-age=300");
-    return c.json({ pets });
+    const observation = await getObservation(region);
+    const pets = await getListedPets(region, observation?.key ?? "");
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ pets: pets.map(({ prices, ...pet }) => ({ ...pet, price: connectedRealmId === undefined ? null : prices.get(connectedRealmId) ?? null })) });
   } catch (error) {
     console.error("[Items] Error loading pets:", error);
     return c.json({ error: "Could not load pets" }, 500);

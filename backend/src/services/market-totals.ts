@@ -16,7 +16,7 @@ interface TypeDay {
   units: number;
   /** Different items listed. */
   items: number;
-  /** Copper that changed hands. Null while nothing is known about sales. */
+  /** Copper that changed hands. Null on days before sales were counted. */
   traded: number | null;
 }
 
@@ -26,8 +26,8 @@ async function readDays(regionId: string, days: SQL): Promise<Map<string, Day>> 
   const rows = await db.execute<Omit<TypeDay, "value" | "units" | "traded"> & { day: string; value: number; units: number; traded: number | null }>(sql`
     SELECT record.day::text, record.market, item_class AS category, item_subclass AS subcategory, item_quality AS rarity,
       sum(price * quantity) AS value, sum(quantity::float8) AS units, count(*)::int AS items,
-      sum(price * nullif(listed.moved, 'NaN')::float8) AS traded
-    FROM market_days record, unnest(item_ids, prices, quantities, moved) AS listed(item_id, price, quantity, moved)
+      sum(price * listed.sold::float8) AS traded
+    FROM market_days record, unnest(item_ids, prices, quantities, sold) AS listed(item_id, price, quantity, sold)
     JOIN items ON items.id = listed.item_id
     WHERE region_id = ${regionId} AND price <= ${MAX_PRICE} AND ${days}
     GROUP BY 1, 2, 3, 4, 5

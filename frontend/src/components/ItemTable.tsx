@@ -35,6 +35,7 @@ interface Column {
   show(value: number, item: ItemWithPrice): ReactNode;
 }
 const change = (value: number) => <Change value={value} />;
+const CHANGE_TIP = FOREVER ? undefined : "Realm items show the change across all EU realms, not only yours.";
 const COLUMNS: readonly Column[] = [
   { name: "price", label: "Price", tip: FOREVER ? "Cheapest listing now." : "Cheapest listing now. Commodities are EU-wide, other items are from your realm.", value: (item) => item.latestPrice?.minPrice, show: (value) => <Money value={value} /> },
   { name: "median", label: "Median", tip: "Half of the units listed cost this much or less.", unsorted: true, early: true, value: (item) => item.latestPrice?.medianPrice, show: (value) => <span className="text-muted"><Money value={value} /></span> },
@@ -42,10 +43,10 @@ const COLUMNS: readonly Column[] = [
     show: (value, { latestPrice }) => <span className={latestPrice && latestPrice.minPrice < value ? "font-semibold text-positive" : "text-muted"}><Money value={value} /></span> },
   { name: "typical", label: "Usual", tip: FOREVER ? "Median daily price of the last 14 days." : "Median daily price of the last 14 days. Realm items use the median across EU realms.", unsorted: true, value: usualPrice, show: (value) => <span className="text-muted"><Money value={value} /></span> },
   { name: "usual", label: "Vs usual", tip: "How far the price is from its usual level.", value: deviation, show: change },
-  { name: "day", label: "Day", value: ({ stats }) => stats?.change1d, show: change },
-  { name: "week", label: "Week", value: ({ stats }) => stats?.change7d, show: change },
-  { name: "month", label: "Month", value: ({ stats }) => stats?.change30d, show: change },
-  { name: "quarter", label: "3 months", value: ({ stats }) => stats?.change90d, show: change },
+  { name: "day", label: "Day", tip: CHANGE_TIP, value: ({ stats }) => stats?.change1d, show: change },
+  { name: "week", label: "Week", tip: CHANGE_TIP, value: ({ stats }) => stats?.change7d, show: change },
+  { name: "month", label: "Month", tip: CHANGE_TIP, value: ({ stats }) => stats?.change30d, show: change },
+  { name: "quarter", label: "3 months", tip: CHANGE_TIP, value: ({ stats }) => stats?.change90d, show: change },
   { name: "spark", label: "30 days", unsorted: true, value: ({ stats }) => hasShape(stats?.spark) ? 1 : null, show: (_, { stats }) => <Sparkline values={stats!.spark} width={88} /> },
   { name: "quantity", label: "Listed", tip: "Units for sale now.", value: (item) => item.latestPrice?.totalQuantity, show: whole },
   { name: "auctions", label: "Auctions", unsorted: true, early: true, value: (item) => item.latestPrice?.numAuctions, show: whole },
@@ -67,21 +68,24 @@ export default function ItemTable({ items, sort, onSort, href, label, extra }: {
 }) {
   // A new game or a page of gear has little recorded history, and a column of dashes says nothing.
   const early = FOREVER && !items.some(({ stats }) => stats?.typical != null);
-  const columns = COLUMNS.filter((column) => column.name === "price" || (early || !column.early) && items.some((item) => column.value(item) != null));
+  // One listing of one piece each: the number of auctions would repeat the units.
+  const repeated = items.every(({ latestPrice }) => !latestPrice || latestPrice.numAuctions === latestPrice.totalQuantity);
+  const columns = COLUMNS.filter((column) => column.name === "price"
+    || (early || !column.early) && !(repeated && column.name === "auctions") && items.some((item) => column.value(item) != null));
   return <table className="grid-table sticky-head" style={{ minWidth: columns.length > 6 ? 400 + columns.length * 70 : undefined }} aria-label={label}>
     <thead><tr>
       <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
       <SortHeader label="Item" name="name" sort={sort} onSort={onSort} first="asc" numeric={false} className="name-column" />
-      <th scope="col" className="w-40">Type</th>
+      <th scope="col" className="w-40 max-sm:hidden">Type</th>
       {extra?.head}
       {columns.map(({ name, label: title, tip, unsorted }) => unsorted
         ? <th key={name} scope="col" className={name === "spark" ? "" : "num"}>{tip ? <Hint title={title} tip={tip}>{title}</Hint> : title}</th>
         : <SortHeader key={name} label={title} name={name} tip={tip} sort={sort} onSort={onSort} />)}
     </tr></thead>
-    <tbody>{items.map((item) => <tr key={item.id}>
-      <td className="px-1"><WatchButton itemId={item.id} name={item.name} /></td>
-      <td className="max-w-80 min-w-56"><ItemLink item={item} href={href(item)} /></td>
-      <td className="max-w-44 truncate text-muted">{typeName(item)}</td>
+    <tbody>{items.map((item) => <tr key={item.pet ?? item.id}>
+      <td className="px-1"><WatchButton itemId={item.id} pet={item.pet} name={item.name} /></td>
+      <td className="item-cell"><ItemLink item={item} href={href(item)} /></td>
+      <td className="max-w-44 truncate text-muted max-sm:hidden">{typeName(item)}</td>
       {extra?.cell(item)}
       {columns.map(({ name, value, show }) => {
         const known = value(item);

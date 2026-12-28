@@ -6,9 +6,15 @@ export const MAX_WATCHED = 200;
 
 export interface WatchedItem {
   itemId: number;
+  /** Name of a caged pet, which all share one item. */
+  pet?: string;
   /** Copper. The item is flagged once it costs this much or less. */
   target: number | null;
+  /** Copper. The item is flagged once it costs this much or more. */
+  sellAt?: number;
 }
+
+export const watchKey = ({ itemId, pet }: Pick<WatchedItem, "itemId" | "pet">) => pet === undefined ? String(itemId) : `${itemId}:${pet}`;
 
 interface WatchlistState { ready: boolean; items: WatchedItem[] }
 
@@ -18,8 +24,16 @@ const listeners = new Set<() => void>();
 
 function valid(value: unknown): value is WatchedItem {
   if (!value || typeof value !== "object") return false;
-  const { itemId, target } = value as WatchedItem;
-  return Number.isInteger(itemId) && itemId > 0 && (target === null || (Number.isSafeInteger(target) && target > 0));
+  const { itemId, pet, target, sellAt } = value as WatchedItem;
+  const price = (copper: unknown) => Number.isSafeInteger(copper) && (copper as number) > 0;
+  return Number.isInteger(itemId) && itemId > 0 && (target === null || price(target)) && (sellAt === undefined || price(sellAt))
+    && (pet === undefined || (typeof pet === "string" && pet.length > 0 && pet.length <= 100));
+}
+
+/** Drops damaged entries, repeated ones and anything the list does not store. */
+export function cleanWatched(values: readonly unknown[]): WatchedItem[] {
+  const items = values.filter(valid).map(({ itemId, pet, target, sellAt }) => [watchKey({ itemId, pet }), { itemId, pet, target, sellAt }] as const);
+  return [...new Map(items).values()].slice(0, MAX_WATCHED);
 }
 
 function publish(items: WatchedItem[]): void {
@@ -30,8 +44,7 @@ function publish(items: WatchedItem[]): void {
 function read(): void {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as { version?: number; items?: unknown[] } | null;
-    const items = stored?.version === 1 && Array.isArray(stored.items) ? stored.items.filter(valid) : [];
-    publish([...new Map(items.map(({ itemId, target }) => [itemId, { itemId, target }])).values()].slice(0, MAX_WATCHED));
+    publish(stored?.version === 1 && Array.isArray(stored.items) ? cleanWatched(stored.items) : []);
   } catch {
     publish(state.items);
   }
@@ -53,13 +66,14 @@ export const watchlist = {
     listeners.add(callback);
     return () => { listeners.delete(callback); };
   },
-  toggle(itemId: number): void {
-    const watched = state.items.some((item) => item.itemId === itemId);
+  toggle(itemId: number, pet?: string): void {
+    const key = watchKey({ itemId, pet });
+    const watched = state.items.some((item) => watchKey(item) === key);
     if (!watched && state.items.length >= MAX_WATCHED) return;
-    save(watched ? state.items.filter((item) => item.itemId !== itemId) : [...state.items, { itemId, target: null }]);
+    save(watched ? state.items.filter((item) => watchKey(item) !== key) : [...state.items, { itemId, pet, target: null }]);
   },
-  setTarget(itemId: number, target: number | null): void {
-    save(state.items.map((item) => (item.itemId === itemId ? { itemId, target } : item)));
+  setPrices(key: string, prices: Partial<Pick<WatchedItem, "target" | "sellAt">>): void {
+    save(state.items.map((item) => (watchKey(item) === key ? { ...item, ...prices } : item)));
   },
 };
 
@@ -69,6 +83,9 @@ export function useWatchlist() {
   return snapshot;
 }
 
-export function reachedTarget(watched: WatchedItem, price: number | null | undefined): boolean {
-  return watched.target !== null && price != null && price <= watched.target;
+export type Reached = "buy" | "sell" | null;
+
+export function reachedTarget({ target, sellAt }: WatchedItem, price: number | null | undefined): Reached {
+  if (price == null) return null;
+  return target !== null && price <= target ? "buy" : sellAt !== undefined && price >= sellAt ? "sell" : null;
 }

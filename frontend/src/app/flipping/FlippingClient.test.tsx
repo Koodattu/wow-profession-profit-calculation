@@ -170,7 +170,7 @@ test("gear flips name the whole version, keep the server's order and compare end
   view.unmount();
   gearFlips = { days: 1, flips: [], choices: null, endings: [], levels: [] };
   render(<GearFlips head={null} from="" />);
-  expect(await screen.findByText(/counted for less than three days/)).toBeVisible();
+  expect(await screen.findByText(/need two full days of counted sales/)).toBeVisible();
 });
 
 test("flips can be narrowed to a kind of item the list holds, and the filters leave with the view", async () => {

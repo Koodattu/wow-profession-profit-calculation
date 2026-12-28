@@ -6,9 +6,12 @@ import ItemTable from "@/components/ItemTable";
 import { Notice } from "@/components/Panel";
 import type { SortState } from "@/components/SortHeader";
 import { useItemBrowser } from "@/features/item-browser";
+import { fetchMarketOverview } from "@/lib/api";
+import { DAYS_NEEDED, earlyText } from "@/lib/early-days";
 import { BASE_PATH } from "@/lib/game";
 import { useLinkedHistoryRealm } from "@/lib/history-view";
-import { defaultSort, FILTER_KEYS, readMarketFilters } from "@/lib/market-filters";
+import { DEFAULT_SORT, FILTER_KEYS, readMarketFilters } from "@/lib/market-filters";
+import { useApi } from "@/lib/use-api";
 import MarketFilters from "./MarketFilters";
 
 type Filter = "all" | "commodity" | "realm";
@@ -46,7 +49,7 @@ export default function ItemsClient() {
   const [draft, setDraft] = useState<{ source: string; value: string } | null>(null);
   const search = draft?.source === committedSearch ? draft.value : committedSearch;
   const marketHref = `/items${params.size ? `?${params}` : ""}`;
-  const sort = params.get("sort") ?? defaultSort(filter);
+  const sort = params.get("sort") ?? DEFAULT_SORT;
   const [sortKey, direction] = sort.split("-");
 
   function updateLocation(changes: Record<string, string | null>) {
@@ -71,7 +74,7 @@ export default function ItemsClient() {
   const request = useMemo(
     () => ({
       ...parsed.filters,
-      sort: parsed.filters.sort ?? defaultSort(filter),
+      sort: parsed.filters.sort ?? DEFAULT_SORT,
       type: filter === "all" ? undefined : filter,
       search: committedSearch || undefined,
       page,
@@ -85,6 +88,11 @@ export default function ItemsClient() {
   if (data && data !== shown) setShown(data);
   // Keep the previous rows on screen while the next ones load; a flash of nothing loses the reader's place.
   const rows = data ?? (market.status === "loading" ? shown : null);
+  // Without sales on record the first view falls back to the number of listings, and says so.
+  const listedOnly = rows !== null && rows.items.length > 0 && !rows.items.some(({ stats }) => stats?.turnover);
+  const nothingTraded = rows?.items.length === 0 && params.get("traded") === "true";
+  const { data: overview } = useApi(nothingTraded ? "overview" : null, fetchMarketOverview);
+  const early = nothingTraded && overview && overview.days < DAYS_NEEDED ? overview.days : null;
   const usable = !parsed.invalid && !linkedRealm.invalid && !linkedRealm.pending;
 
   return <div className="fill-page gap-3 lg:flex-row">
@@ -94,7 +102,7 @@ export default function ItemsClient() {
         <h1 className="font-title mr-2 text-lg leading-none">Market</h1>
         <div role="group" aria-label="View" className="segmented">
           {VIEWS.map((view) => <button key={view.label} type="button" aria-pressed={params.get("sort") === view.sort && params.get("traded") === view.traded}
-            onClick={() => updateLocation({ sort: view.sort, traded: view.traded })}>{view.label}</button>)}
+            onClick={() => updateLocation({ sort: view.sort, traded: view.traded })}>{view.sort === null && sort === DEFAULT_SORT && listedOnly ? "Most listed" : view.label}</button>)}
         </div>
         <p className="ml-auto text-xs text-muted" role="status">{usable && data ? `${data.total.toLocaleString("en-GB")} ${data.total === 1 ? "item" : "items"}` : ""}</p>
         {usable && data && data.totalPages > 1 && <div className="flex items-center gap-1 text-xs text-muted">
@@ -112,6 +120,7 @@ export default function ItemsClient() {
         : market.status === "selection-required" ? <Notice><p>Pick your realm at the top to see its prices.</p><button type="button" className="button mt-3" onClick={() => updateLocation({ type: "commodity" })}>Browse commodities</button></Notice>
         : market.status === "error" ? <Notice alert retry={market.retry}>The market did not load. Your filters are kept.</Notice>
         : !rows ? <Notice>Loading market…</Notice>
+        : early !== null ? <Notice>{earlyText(early)}</Notice>
         : rows.items.length === 0 ? <Notice><p>Nothing matches these filters.</p><button type="button" className="button mt-3" onClick={clearFilters}>Clear filters</button></Notice>
         : <div className={`scroll-area ${data ? "" : "opacity-60"}`} role="region" aria-label="Market prices" tabIndex={0} key={`${sort}:${page}`}>
           <ItemTable items={rows.items} label="Market prices" sort={{ key: sortKey, direction: direction === "asc" ? "asc" : "desc" }} onSort={setSort}

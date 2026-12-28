@@ -180,9 +180,10 @@ marketRoutes.get("/realm-flips", async (c) => {
   try {
     const observation = await getObservation(region);
     if (!observation) return c.json({ rows: [], choices: null });
-    const { rows, choices } = await filterFlips(await findRealmFlips({ regionId: region, connectedRealmId, observationKey: observation.key, direction, kind: kind as FlipKind | undefined }), filters);
+    const sales = await getSales(region);
+    const { rows, choices } = await filterFlips(await findRealmFlips({ regionId: region, connectedRealmId, observationKey: observation.key, direction, kind: kind as FlipKind | undefined, sales }), filters);
     const flips = await describeVariants(rows.slice(0, 200));
-    const [summaries, sales] = await Promise.all([getItemSummaries(flips.map((flip) => flip.itemId)), getSales(region)]);
+    const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     return c.json({ rows: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip, sales: sales.items.get(itemId) ?? null })), choices });
   } catch (error) {

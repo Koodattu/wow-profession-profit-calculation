@@ -7,7 +7,7 @@ import { syncConnectedRealms } from "../services/realm-sync";
 import { syncPendingItemMetadata } from "../services/item-metadata-sync";
 import { runTrackedJob } from "./tracked-job";
 import { syncGearData } from "../services/gear-data-sync";
-import { getMarketAnalytics } from "../services/market-analytics";
+import { warmMarket } from "../services/warm-market";
 
 type SchedulerGlobalState = typeof globalThis & {
   __wowSchedulerStarted?: boolean;
@@ -45,7 +45,7 @@ export function startScheduler(): void {
     `${game.refreshMinute} * * * *`,
     () => runForEachRegion("Hourly market refresh", async (regionId) => {
       await runMarketRefreshCycle(regionId, "scheduled");
-      void getMarketAnalytics(regionId);
+      void warmMarket(regionId);
     }),
     { noOverlap: true, name: "hourly-price-sync" },
   );
@@ -75,7 +75,7 @@ export async function runInitialSync(): Promise<void> {
   if (game.id === "retail") await runTrackedJob("gear-reference", syncGearData).catch((error) => console.error("[GearData] Keeping cached reference:", error));
   await runForEachRegion("Startup data sync", async (regionId) => {
     await runMarketRefreshCycle(regionId, "startup");
-    void getMarketAnalytics(regionId);
+    void warmMarket(regionId);
     await runTrackedJob(`item-metadata:${regionId}`, () => syncPendingItemMetadata(regionId));
   });
   await runTrackedJob("price-history-maintenance", runPriceMaintenance);

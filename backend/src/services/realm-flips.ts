@@ -5,9 +5,13 @@ import { getGearData } from "./gear-data";
 import { decodeGear } from "./gear-decoder";
 import { catalogItem, petVersion, type PetVersion } from "./item-catalog";
 import { AUCTION_CUT, MAX_PRICE } from "./profit-policy";
+import { MIN_SALES_DAYS, type RegionSales } from "./sales";
 
 const MIN_REALMS = 20;
 const MAX_ROI = 9;
+
+/** Endings added to every item's record, so one lucky sale does not count as a sure one. */
+const DOUBT = 10;
 
 interface VariantMarket {
   itemId: number;
@@ -49,6 +53,13 @@ function kindOf(itemId: number): FlipKind {
 
 const cache = new Map<string, { key: string; markets: Promise<VariantMarket[]> }>();
 
+/** Rough chance that a listing of the item finds a buyer. The same for every item until sales were counted long enough. */
+export function sellChance(itemId: number, sales: Pick<RegionSales, "days" | "items">): number {
+  if (sales.days < MIN_SALES_DAYS) return 1;
+  const { sold, ended } = sales.items.get(itemId) ?? { sold: 0, ended: 0 };
+  return sold / (ended + DOUBT);
+}
+
 async function loadMarkets(regionId: string): Promise<VariantMarket[]> {
   const rows = await db.execute<{ item_id: number; variant_id: number; realms: number; usual: string; price: string; realm_id: number }>(sql`
     SELECT item_id, variant_id, count(*)::int AS realms, percentile_disc(0.25) WITHIN GROUP (ORDER BY min_buyout) AS usual,
@@ -70,23 +81,30 @@ export interface RealmFlipQuery {
   observationKey: string;
   direction: "to" | "from";
   kind?: FlipKind;
+  sales: RegionSales;
 }
 
 export type RealmFlipCandidate = Omit<RealmFlip, "itemLevel" | "pet">;
 
-/**
- * Exact item versions bought on one realm and sold on another. The usual price
- * is the lower quartile of realms, because one realm's high listing is not a sale.
- */
-export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCandidate[]> {
-  const { regionId, connectedRealmId, direction } = query;
+/** Every variant's market in the region. Slow to add up, so it is done once per price refresh. */
+export function getVariantMarkets(regionId: string, observationKey: string): Promise<VariantMarket[]> {
   let entry = cache.get(regionId);
-  if (entry?.key !== query.observationKey) {
-    entry = { key: query.observationKey, markets: loadMarkets(regionId) };
+  if (entry?.key !== observationKey) {
+    entry = { key: observationKey, markets: loadMarkets(regionId) };
     cache.set(regionId, entry);
     entry.markets.catch(() => cache.delete(regionId));
   }
-  const [markets, local] = await Promise.all([entry!.markets, db.execute<{ item_id: number; variant_id: number; price: string }>(sql`
+  return entry!.markets;
+}
+
+/**
+ * Exact item versions bought on one realm and sold on another. The usual price
+ * is the lower quartile of realms, because one realm's high listing is not a sale.
+ * Profits count for as much as the item is likely to sell.
+ */
+export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCandidate[]> {
+  const { regionId, connectedRealmId, direction } = query;
+  const [markets, local] = await Promise.all([getVariantMarkets(regionId, query.observationKey), db.execute<{ item_id: number; variant_id: number; price: string }>(sql`
     SELECT item_id, variant_id, min_buyout AS price FROM realm_latest WHERE region_id = ${regionId} AND connected_realm_id = ${connectedRealmId}
   `)]);
   const here = new Map(local.map((row) => [`${row.item_id}:${row.variant_id}`, Number(row.price)]));
@@ -102,7 +120,8 @@ export async function findRealmFlips(query: RealmFlipQuery): Promise<RealmFlipCa
     const roi = profit / trade.buyPrice;
     if (profit >= 100 * 10_000 && roi >= 0.15 && roi <= MAX_ROI) flips.push({ itemId, variantId, realms, ...trade, profit, roi });
   }
-  return flips.sort((a, b) => b.profit - a.profit);
+  const expected = (flip: RealmFlipCandidate) => flip.profit * sellChance(flip.itemId, query.sales);
+  return flips.sort((a, b) => expected(b) - expected(a) || b.profit - a.profit);
 }
 
 export async function describeVariants(flips: RealmFlipCandidate[]): Promise<RealmFlip[]> {

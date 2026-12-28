@@ -5,7 +5,7 @@ import { db } from "../db";
 import { historyFiles, itemExpansions, items, marketDays } from "../db/schema";
 import { scanHistoryFile, type HistoryFile } from "./history-file";
 import { MAX_ITEM_EXPANSION } from "./item-expansion-data";
-import { getSales, type RegionSales } from "./sales";
+import { getSales, MIN_SALES_DAYS, type RegionSales } from "./sales";
 
 // Whole-market statistics derived from history the app already stores. Sealed
 // days are read once per process, and only today and yesterday are read again
@@ -15,7 +15,10 @@ export const SPARK_DAYS = 30;
 const DAY_MS = 86_400_000;
 const MIN_AUCTIONS = 12;
 const MAX_NOISE = 0.25;
-const MIN_SALES_DAYS = 3;
+/** An hour that takes more than this many usual hours' worth of stock saw it expire or be cancelled, not bought. */
+const MAX_DROP = 3;
+/** Fewer counted sales may be costly listings taken down early, and would put joke prices among the most traded. */
+const MIN_SOLD = 5;
 
 /** One UTC day of one market. Rows are aligned across the arrays. */
 interface DaySummary {
@@ -24,7 +27,7 @@ interface DaySummary {
   /** Commodities: median of the hourly lowest prices. Realm items: median of the realms' daily lows. */
   price: Float64Array;
   quantity: Float64Array;
-  /** Units that left the auction house, scaled to 24 hours. NaN when too few hours were observed. */
+  /** Units that seem to have been bought, scaled to 24 hours. NaN when too few hours were observed. */
   moved: Float64Array;
   /** Followed commodities only: 24 hourly values per item. */
   hourlyIds: Int32Array;
@@ -57,7 +60,7 @@ export interface ItemStats {
   /** Listed units against the previous 14 days. */
   supplyChange: number | null;
   movedPerDay: number | null;
-  /** Copper moved per day at the typical price. */
+  /** Copper moved per day at the typical price, or the current one while there is no typical price. Null when hardly any sold. */
   turnover: number | null;
   /** Price at which the cheapest tenth of the supply is bought. Commodities only. */
   priceP10: number | null;
@@ -90,17 +93,20 @@ export function median(values: ArrayLike<number>): number {
 const dayText = (time: number) => new Date(time).toISOString().slice(0, 10);
 const ratio = (value: number, base: number) => (Number.isFinite(value) && base > 0 ? value / base - 1 : null);
 
-/** Sum of the hour-to-hour drops in listed units, scaled to a full day. */
+/**
+ * Units probably bought between each observation and the next. A block of listings that
+ * goes at once did not find buyers: against counted sales, leaving such hours whole doubled the total.
+ */
+export function unitsBought(quantity: ArrayLike<number>): number[] {
+  const drops = Array.from({ length: Math.max(0, quantity.length - 1) }, (_, i) => Math.max(0, quantity[i]! - quantity[i + 1]!));
+  const usual = median(drops.filter((drop) => drop > 0));
+  return drops.map((drop) => (drop > MAX_DROP * usual ? MAX_DROP * usual : drop));
+}
+
+/** The units of `unitsBought`, scaled to a full day. */
 export function unitsMoved(quantity: ArrayLike<number>): number {
-  let moved = 0;
-  let steps = 0;
-  for (let i = 1; i < quantity.length; i++) {
-    const drop = quantity[i - 1]! - quantity[i]!;
-    if (Number.isNaN(drop)) continue;
-    steps++;
-    if (drop > 0) moved += drop;
-  }
-  return steps < 11 ? NaN : (moved * 24) / steps;
+  const known = unitsBought(quantity).filter((units) => !Number.isNaN(units));
+  return known.length < 11 ? NaN : known.reduce((sum, units) => sum + units, 0) * 24 / known.length;
 }
 
 /** Typical size of a daily price step, so a wall of 950g joke listings is not mistaken for a market. */
@@ -202,7 +208,7 @@ export async function summarizeCommodityDay(file: HistoryFile): Promise<void> {
   }
   for (const [regionId, builder] of builders) {
     const { itemIds, price, quantity, moved, hourlyIds, hourlyQuantity } = builder.build();
-    const values = { samples: 24, itemIds: [...itemIds], prices: [...price], quantities: [...quantity], moved: [...moved], hourlyIds: [...hourlyIds], hourlyQuantities: [...hourlyQuantity] };
+    const values = { samples: 24, itemIds: [...itemIds], prices: [...price], quantities: [...quantity], moved: [...moved], hourlyIds: [...hourlyIds], hourlyQuantities: [...hourlyQuantity], sold: null };
     await db.insert(marketDays).values({ regionId, day: file.day, market: "commodity", ...values })
       .onConflictDoUpdate({ target: [marketDays.regionId, marketDays.market, marketDays.day], set: values });
   }
@@ -323,11 +329,12 @@ function buildStats(
       const usualUnits = median(quantity.get(itemId) ?? []);
       const movedDays = (moved.get(itemId) ?? new Float64Array()).filter((value) => !Number.isNaN(value));
       const listedLess = movedDays.length >= 3 ? movedDays.reduce((sum, value) => sum + value, 0) / movedDays.length : null;
-      // Counted sales replace the estimate from shrinking supply once there are enough days of them.
-      const movedPerDay = sales.days >= MIN_SALES_DAYS ? sales.items.get(itemId)?.soldPerDay ?? listedLess : listedLess;
+      // Counted sales replace the estimate from shrinking supply once there are enough days of them. An item without any did not sell.
+      const counted = sales.days >= MIN_SALES_DAYS ? sales.items.get(itemId) ?? { sold: 0, soldPerDay: 0 } : null;
+      const movedPerDay = counted ? counted.soldPerDay : listedLess;
       const noise = dailyNoise(baseline);
       const auctions = Number(quote.auctions);
-      const turnover = movedPerDay === null || typical === null ? null : movedPerDay * typical;
+      const turnover = movedPerDay === null || (counted && counted.sold < MIN_SOLD) ? null : movedPerDay * (typical ?? price);
       const spark = Array.from(series.subarray(Math.max(0, days.length - SPARK_DAYS)), (value) => (Number.isNaN(value) ? null : Math.round(value)));
       spark[spark.length - 1] = Math.round(level);
       daily.set(itemId, series);

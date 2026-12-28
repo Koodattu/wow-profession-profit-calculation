@@ -46,6 +46,7 @@ export default function GlobalSearch() {
 
   const options = [
     ...(current?.result?.items ?? []).slice(0, 10).map((item) => ({ href: `/items/${item.id}`, item, recipe: null })),
+    ...(current?.result?.pets ?? []).slice(0, 4).map((pet) => ({ href: `/items/${pet.itemId}?pet=${encodeURIComponent(pet.name)}`, item: { ...pet, itemQuality: pet.quality, qualityRank: null }, recipe: null })),
     ...(current?.result?.recipes ?? []).slice(0, 6).map((recipe) => ({ href: `/recipes/${recipe.id}`, item: null, recipe })),
   ];
 

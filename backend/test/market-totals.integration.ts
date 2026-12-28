@@ -34,8 +34,8 @@ const commodity = (id: number, price: number, quantity: number) => sql`INSERT IN
   (region_id, item_id, sync_run_id, observed_at, min_price, avg_price, median_price, max_price, total_quantity, num_auctions, price_p10, price_p25)
   VALUES (${REGION}, ${id}, 1, now(), ${price}, ${price}, ${price}, ${price}, ${quantity}, 1, ${price}, ${price})
   ON CONFLICT (region_id, item_id) DO UPDATE SET min_price = excluded.min_price, total_quantity = excluded.total_quantity`;
-const record = (ago: number, market: string, ids: number[], prices: number[], quantities: number[], moved: number[] | null) => sql`INSERT INTO market_days
-  (region_id, day, market, samples, item_ids, prices, quantities, moved) VALUES (${REGION}, ${day(ago)}, ${market}, 24, ${ids}, ${prices}, ${quantities}, ${moved})`;
+const record = (ago: number, market: string, ids: number[], prices: number[], quantities: number[], sold: number[] | null) => sql`INSERT INTO market_days
+  (region_id, day, market, samples, item_ids, prices, quantities, sold) VALUES (${REGION}, ${day(ago)}, ${market}, 24, ${ids}, ${prices}, ${quantities}, ${sold})`;
 const observed = (run: number) => sql`INSERT INTO market_observations (region_id, connected_realm_id, sync_run_id, observed_at) VALUES (${REGION}, 0, ${run}, now())
   ON CONFLICT (region_id, connected_realm_id) DO UPDATE SET sync_run_id = excluded.sync_run_id`;
 
@@ -50,28 +50,32 @@ test("a day is the average of its updates, with units that are gone counted as n
   await commodity(HERB, 200, 10);
   await sql`DELETE FROM commodity_latest WHERE region_id = ${REGION} AND item_id = ${ORE}`;
   await recordMarketDay(REGION, noon);
-  const rows = await sql`SELECT market, samples, item_ids, prices, quantities, moved FROM market_days WHERE region_id = ${REGION} ORDER BY market`;
+  const rows = await sql`SELECT market, samples, item_ids, prices, quantities, sold FROM market_days WHERE region_id = ${REGION} ORDER BY market`;
   expect([...rows]).toEqual([
     // 30 herbs at 100 and 10 at 200 are 20 on average, at 125 each.
-    { market: "commodity", samples: 2, item_ids: [HERB, ORE], prices: [125, 50], quantities: [20, 5], moved: null },
+    { market: "commodity", samples: 2, item_ids: [HERB, ORE], prices: [125, 50], quantities: [20, 5], sold: null },
     // The middle of the realms' lowest prices, and the units of all of them.
-    { market: "realm", samples: 2, item_ids: [SWORD], prices: [300], quantities: [6], moved: null },
+    { market: "realm", samples: 2, item_ids: [SWORD], prices: [300], quantities: [6], sold: null },
   ]);
 });
 
 test("finished days get the sales counted for them, except the first one", async () => {
   await record(2, "realm", [SWORD], [300], [6], null);
   await record(1, "realm", [SWORD], [300], [6], null);
+  await record(1, "commodity", [HERB, ORE], [100, 50], [10, 20], null);
   for (const ago of [2, 1]) await sql`INSERT INTO listing_outcomes (region_id, item_id, version, day, sold, expired, cancelled, sold_value, sold_hours, sold_aged) VALUES
-    (${REGION}, ${SWORD}, 1, ${day(ago)}, 3, 0, 0, 900, 3, 3), (${REGION}, ${SWORD}, 2, ${day(ago)}, 1, 0, 0, 300, 1, 1)`;
+    (${REGION}, ${SWORD}, 1, ${day(ago)}, 3, 0, 0, 900, 3, 3), (${REGION}, ${SWORD}, 2, ${day(ago)}, 1, 0, 0, 300, 1, 1), (${REGION}, ${ORE}, 0, ${day(ago)}, 7, 9, 0, 350, 1, 1)`;
   await completeMarketDays();
-  const rows = await sql`SELECT day::text, moved FROM market_days WHERE region_id = ${REGION} AND market = 'realm' ORDER BY day`;
-  expect([...rows]).toEqual([{ day: day(2), moved: null }, { day: day(1), moved: [4] }, { day: day(0), moved: null }]);
+  const rows = await sql`SELECT day::text, sold FROM market_days WHERE region_id = ${REGION} AND market = 'realm' ORDER BY day`;
+  expect([...rows]).toEqual([{ day: day(2), sold: null }, { day: day(1), sold: [4] }, { day: day(0), sold: null }]);
+  // Nine ore expired and no herb sold.
+  const [commodities] = await sql`SELECT sold FROM market_days WHERE region_id = ${REGION} AND market = 'commodity' AND day = ${day(1)}`;
+  expect(commodities!.sold).toEqual([0, 7]);
 });
 
 test("totals cover whole markets only and can be narrowed to a kind of item", async () => {
   await sql`DELETE FROM market_days WHERE region_id = ${REGION}`;
-  await record(3, "commodity", [HERB, ORE, HOARD], [100, 50, 1e14], [10, 20, 1], [4, NaN, 1]);
+  await record(3, "commodity", [HERB, ORE, HOARD], [100, 50, 1e14], [10, 20, 1], [4, 0, 1]);
   await record(2, "commodity", [HERB, ORE], [100, 50], [10, 20], [4, 2]);
   await record(1, "commodity", [HERB, ORE], [200, 50], [10, 20], [1, 2]);
   await record(3, "realm", [SWORD], [300], [6], [2]);
@@ -80,7 +84,7 @@ test("totals cover whole markets only and can be narrowed to a kind of item", as
 
   const commodities = await getMarketTotals({ regionId: REGION, market: "commodity" });
   expect(commodities.points).toEqual([
-    // Nobody pays 10 billion gold, and sales that were not seen are not zero sales.
+    // Nobody pays 10 billion gold.
     { day: day(3), value: 2_000, units: 30, items: 2, traded: 400 },
     { day: day(2), value: 2_000, units: 30, items: 2, traded: 500 },
     { day: day(1), value: 3_000, units: 30, items: 2, traded: 300 },

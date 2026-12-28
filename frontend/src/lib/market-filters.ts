@@ -10,8 +10,8 @@ export const EXPANSION_OPTIONS = [
 ] as const;
 
 export const SORT_KEYS = ["name", "price", "quantity", "usual", "day", "week", "month", "quarter", "supply", "sold", "sellrate", "turnover"] as const;
-/** Gold traded is only known for commodities, so realm items open by how many are listed. */
-export const defaultSort = (type: string | null | undefined) => type === "realm" ? "quantity-desc" : "turnover-desc";
+/** Items whose sales are unknown follow by how many are listed. */
+export const DEFAULT_SORT = "turnover-desc";
 export const RARITY_OPTIONS = [
   ["0", "Poor"], ["1", "Common"], ["2", "Uncommon"], ["3", "Rare"], ["4", "Epic"],
   ["5", "Legendary"], ["6", "Artifact"], ["7", "Heirloom"], ["8", "WoW Token"], ["unknown", "Unknown rarity"],

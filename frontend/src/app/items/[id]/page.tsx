@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ApiError, fetchItem } from "@/lib/api";
+import { ApiError, fetchItem, fetchItemInsights } from "@/lib/api";
+import { BASE_PATH, FOREVER, HOUSES } from "@/lib/game";
+import { moneyText } from "@/lib/money";
 import ItemDetailClient from "./ItemDetailClient";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const item = await fetchItem(Number((await params).id)).catch(() => null);
-  return { title: item?.name ?? "Item" };
+  const id = Number((await params).id);
+  const [item, insights] = await Promise.all([fetchItem(id).catch(() => null), fetchItemInsights(id).catch(() => null)]);
+  if (!item) return { title: "Item" };
+  const price = insights?.stats && `${item.name} costs ${moneyText(insights.stats.price)} on the ${FOREVER ? `${HOUSES[0].name} auction house in WoW Forever` : "EU auction house"}. `;
+  return { title: item.name, description: `${price ?? ""}Price history, usual price, sales and crafting cost of ${item.name}.`, alternates: { canonical: `${BASE_PATH}/items/${id}` } };
 }
 
 export const dynamic = "force-dynamic";

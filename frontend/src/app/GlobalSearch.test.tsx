@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 let answer: (url: URL) => Promise<Response>;
 beforeEach(() => {
   push.mockReset();
-  answer = async (url) => Response.json({ items: [{ ...summary(1, `${url.searchParams.get("q")} ore`), price: 10000 }], recipes: [{ id: 5, name: "Ore bar", professionId: 1, professionName: "Midnight Blacksmithing", icon: null }] });
+  answer = async (url) => Response.json({ pets: [], items: [{ ...summary(1, `${url.searchParams.get("q")} ore`), price: 10000 }], recipes: [{ id: 5, name: "Ore bar", professionId: 1, professionName: "Midnight Blacksmithing", icon: null }] });
   vi.stubGlobal("fetch", vi.fn((input: string) => answer(new URL(input))));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -48,7 +48,7 @@ test("a late answer for an earlier word is never shown, and a failure is not rep
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   answer = async () => { throw new Error("offline"); };
   fireEvent.change(box(), { target: { value: "gold" } });
-  await act(async () => finish(Response.json({ items: [{ ...summary(1, "iron ore"), price: 1 }], recipes: [] })));
+  await act(async () => finish(Response.json({ pets: [{ itemId: 82800, name: "Iron Starlette", icon: "pet", quality: 3, price: 5 }], items: [{ ...summary(1, "iron ore"), price: 1 }], recipes: [] })));
   expect(screen.queryByText("iron ore")).toBeNull();
   expect(await screen.findByText(/Search failed/)).toBeVisible();
 });

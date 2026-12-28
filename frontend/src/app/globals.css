@@ -195,6 +195,13 @@ p {
   .grid-table .fill { width: 100%; max-width: 0; }
   /* In a wide table names keep to their width and the figures share the rest, so a row reads across without a gap. */
   .grid-table .name-column { width: 20rem; }
+  .grid-table .item-cell { min-width: 15rem; max-width: 22rem; }
+  /* On a phone the figures matter more than the end of a long name. */
+  @media (max-width: 639px) {
+    .grid-table :is(th, td) { padding-inline: 6px; }
+    .grid-table .name-column { width: 10rem; }
+    .grid-table .item-cell { min-width: 9rem; max-width: 10rem; }
+  }
   .grid-table.sticky-head thead th { position: sticky; top: 0; z-index: 2; }
 
   /* Sums in a narrow card: groups are ruled off, rows are not. */

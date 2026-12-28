@@ -53,15 +53,15 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 test("each saved choice shows quantity-scaled cost, output and profit after the auction cut", async () => {
   render(<CraftPlanClient />);
   await screen.findByText(money("45g"));
-  const first = within(screen.getByLabelText("Five potions (Pure R1) estimates"));
+  const first = within(screen.getByLabelText("Five potions (R1 materials) estimates"));
   expect(first.getByText(money("12g"))).toBeVisible();
   expect(first.getByText(money("20g"))).toBeVisible();
   expect(first.getByText(money("+7g"))).toBeVisible();
-  const second = within(screen.getByLabelText("Two potions (Pure R1) estimates"));
+  const second = within(screen.getByLabelText("Two potions (R1 materials) estimates"));
   expect(second.getByText(money("24g"))).toBeVisible();
   expect(second.getByText(money("30g"))).toBeVisible();
   expect(second.getByText(money("+4g 50s"))).toBeVisible();
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" }), { target: { value: "4" } });
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" }), { target: { value: "4" } });
   expect(first.getByText(money("24g"))).toBeVisible();
   expect(first.getByText(money("40g"))).toBeVisible();
   expect(first.getByText(money("+14g"))).toBeVisible();
@@ -75,8 +75,8 @@ test("combined materials preserve ranks, multiply craft counts, persist edits an
   const materials = within(screen.getByRole("list", { name: "Combined reagents" }));
   expect(materials.getAllByRole("listitem")).toHaveLength(2);
   expect(materials.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^18Test herb.*each/), expect.stringMatching(/^3Test herb.*each/)]);
-  expect(within(screen.getByLabelText("Five potions (Pure R1) estimates")).getByRole("cell", { name: "10" })).toBeVisible();
-  fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" }), { target: { value: "4" } });
+  expect(within(screen.getByLabelText("Five potions (R1 materials) estimates")).getByRole("cell", { name: "10" })).toBeVisible();
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" }), { target: { value: "4" } });
   expect(screen.getByText(money("57g"))).toBeVisible();
   expect(materials.getByText("24")).toBeVisible();
   expect(loadPrices).toHaveBeenCalledTimes(1); // quantity editing does not refetch unchanged recipe IDs
@@ -88,7 +88,7 @@ test("combined materials preserve ranks, multiply craft counts, persist edits an
   view.unmount();
   act(() => { window.dispatchEvent(new StorageEvent("storage", { key: storageKey })); });
   render(<CraftPlanClient />);
-  expect(await screen.findByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" })).toHaveValue(4);
+  expect(await screen.findByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" })).toHaveValue(4);
 });
 
 test("losses, zero output and missing quotes stay distinct in each choice's estimates", async () => {
@@ -99,11 +99,11 @@ test("losses, zero output and missing quotes stay distinct in each choice's esti
   loadPrices.mockImplementation(async () => Response.json(mixed));
   render(<CraftPlanClient />);
   await screen.findByText(/Some prices or recipe choices are unavailable/);
-  const zero = within(screen.getByLabelText("Five potions (Pure R1) estimates"));
+  const zero = within(screen.getByLabelText("Five potions (R1 materials) estimates"));
   expect(zero.getByText(money("0c"))).toBeVisible();
   expect(zero.getByText(money("−12g"))).toBeVisible();
-  expect(within(screen.getByLabelText("Two potions (Pure R1) estimates")).getByText(money("−9g 75s"))).toBeVisible();
-  const missing = within(screen.getByLabelText("Five potions (Pure R2) estimates"));
+  expect(within(screen.getByLabelText("Two potions (R1 materials) estimates")).getByText(money("−9g 75s"))).toBeVisible();
+  const missing = within(screen.getByLabelText("Five potions (R2 materials) estimates"));
   expect(missing.getByText(money("9g"))).toBeVisible();
   expect(missing.getAllByText("Unknown")).toHaveLength(2);
 });
@@ -118,17 +118,17 @@ test("recipe and shopping links carry their plan section as return context", asy
 
 test("invalid quantities retain the last valid totals, and removal can be undone", async () => {
   render(<CraftPlanClient />);
-  const input = await screen.findByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" });
+  const input = await screen.findByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" });
   for (const value of ["", "0", "-1", "1.5", "10001"]) {
     fireEvent.change(input, { target: { value } });
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(money("45g"))).toBeVisible();
   }
-  fireEvent.click(screen.getByRole("button", { name: "Remove Five potions (Pure R1)" }));
-  expect(screen.queryByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Five potions (R1 materials)" }));
+  expect(screen.queryByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" })).toBeNull();
   expect(screen.getByRole("button", { name: "Undo remove" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Undo remove" }));
-  expect(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" })).toHaveValue(2);
+  expect(screen.getByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" })).toHaveValue(2);
   expect(screen.getByRole("heading", { name: "Recipes" })).toHaveFocus();
 });
 
@@ -188,7 +188,7 @@ test("returning to a realm recovers after its earlier request failed", async () 
 
 test("storage and clipboard failures leave the plan usable with explicit recovery", async () => {
   render(<CraftPlanClient />);
-  const input = await screen.findByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" });
+  const input = await screen.findByRole("spinbutton", { name: "Crafts for Five potions (R1 materials)" });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
   fireEvent.change(input, { target: { value: "4" } });
   expect(screen.getByRole("alert")).toHaveTextContent("lasts only for this session");

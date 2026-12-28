@@ -10,14 +10,20 @@ const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /** Everything worth knowing about an item's price besides its chart, one fact to a row. */
-export default function PriceFacts({ insights }: { insights: ItemInsights }) {
+export default function PriceFacts({ insights, own }: {
+  insights: ItemInsights;
+  /** What a realm item costs where the visitor plays. Its other figures cover all EU realms. */
+  own?: { realm: string; price: number | null };
+}) {
   const { stats, sales, reversion, vendorSell, vendorBuy } = insights;
   if (!stats) return sales ? <Facts><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></Facts> : null;
   const realm = stats.market === "realm";
   const below = (stats.deviation ?? 0) < 0;
   const changes = ([["Day", stats.change1d], ["Week", stats.change7d], ["Month", stats.change30d], ["3 months", stats.change90d]] as const).filter(([, change]) => change !== null);
-  return <Facts>
-    <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"}><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
+  return <>
+  {own && <RealmPrice {...own} usual={stats.price} />}
+  <Facts>
+    <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"}><span className={own ? "" : "text-xl font-semibold"}><Money value={stats.price} /></span></Fact>
     {stats.typical !== null && <Fact label={<Hint title="Usual price" tip="Median daily price of the last 14 days.">Usual</Hint>}><Money value={stats.typical} /> <Change value={stats.deviation} /></Fact>}
     {changes.length === 1 ? <Fact label={changes[0][0]}><Change value={changes[0][1]} /></Fact>
       : changes.length > 1 && <div className="my-1 grid auto-cols-fr grid-flow-col rounded border border-border py-1 text-center text-[13px]">
@@ -32,12 +38,24 @@ export default function PriceFacts({ insights }: { insights: ItemInsights }) {
     {reversion && <Fact label={<Hint title={below ? "Below its usual price" : "Above its usual price"}
       tip={`${reversion.cases.toLocaleString("en-GB")} cases in the last four months where a commodity was this far from its usual price. On ordinary days: ${percent(reversion.normalRate)}.`}>
       {below ? "Resold at a profit within a week" : "Cheaper a week later"}</Hint>}><strong className={below ? "text-positive" : "text-negative"}>{percent(reversion.rate)}</strong></Fact>}
-  </Facts>;
+  </Facts>
+  </>;
 }
 
-const Facts = ({ children }: { children: ReactNode }) => <dl aria-label="Price facts">{children}</dl>;
+/** What an item sold per realm costs where the visitor plays, above its figures for the whole region. */
+export function RealmPrice({ realm, price, usual }: { realm: string; price: number | null; usual: number }) {
+  return <>
+    <Facts>
+      <Fact label={realm}><span className="text-xl font-semibold">{price === null ? <span className="text-base font-normal text-muted">Not listed</span> : <Money value={price} />}</span></Fact>
+      {price !== null && usual > 0 && <Fact label="Against the EU price"><Change value={price / usual - 1} /></Fact>}
+    </Facts>
+    <h2 className="-mb-2 border-t border-border pt-2 text-xs text-muted">All EU realms</h2>
+  </>;
+}
 
-function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
+export const Facts = ({ children }: { children: ReactNode }) => <dl aria-label="Price facts">{children}</dl>;
+
+export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <div className="flex min-h-7 items-center justify-between gap-3"><dt className="text-[13px] text-muted">{label}</dt><dd className="text-right whitespace-nowrap">{children}</dd></div>;
 }
 

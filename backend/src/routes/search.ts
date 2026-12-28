@@ -4,7 +4,9 @@ import { db } from "../db";
 import { items, recipes, professions } from "../db/schema";
 import { catalogItem } from "../services/item-catalog";
 import { withIcon } from "../services/item-summaries";
-import { getMarketAnalytics } from "../services/market-analytics";
+import { game } from "../config/game";
+import { getMarketAnalytics, getObservation } from "../services/market-analytics";
+import { getListedPets, PET_CAGE_ITEM_ID } from "../services/pet-market";
 import { requestRegion } from "./validation";
 
 const searchRoutes = new Hono();
@@ -22,7 +24,8 @@ searchRoutes.get("/", async (c) => {
 
   const region = requestRegion(c);
   if (!region) return c.json({ error: "Unknown region" }, 400);
-  const words = q.trim().split(/\s+/).map(escapeLike);
+  const typed = q.trim().split(/\s+/);
+  const words = typed.map(escapeLike);
   const matches = (column: AnyColumn) => and(...words.map((word) => ilike(column, `%${word}%`)));
   const prefixFirst = (column: AnyColumn) => sql`(${column} ILIKE ${`${escapeLike(q.trim())}%`}) DESC`;
 
@@ -61,7 +64,15 @@ searchRoutes.get("/", async (c) => {
       .orderBy(prefixFirst(recipes.name), recipes.name)
       .limit(20);
 
+    // Caged pets all share one item, so they are found by their own names.
+    const observation = game.id === "retail" ? await getObservation(region) : null;
+    const pets = observation ? await getListedPets(region, observation.key) : [];
+    const starts = q.trim().toLowerCase();
+    const matchedPets = pets.filter(({ name }) => typed.every((word) => name.toLowerCase().includes(word.toLowerCase())))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(starts)) - Number(a.name.toLowerCase().startsWith(starts)));
+
     return c.json({
+      pets: matchedPets.slice(0, 10).map(({ name, icon, quality, usual }) => ({ itemId: PET_CAGE_ITEM_ID, name, icon, quality, price: usual })),
       items: matchedItems.slice(0, 20).map((item) => ({ ...withIcon(item), price: analytics?.stats.get(item.id)?.price ?? null })),
       recipes: matchedRecipes.map((recipe) => ({ ...recipe, icon: recipe.outputItemId === null ? null : catalogItem(recipe.outputItemId)?.icon ?? null })),
     });

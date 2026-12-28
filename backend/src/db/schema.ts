@@ -356,8 +356,10 @@ export const marketDays = pgTable("market_days", {
   /** Usual lowest price of the day. Realm items: median of the realms' lowest prices. */
   prices: doublePrecision("prices").array().notNull(),
   quantities: real("quantities").array().notNull(),
-  /** Units sold. Missing until the day is over, NaN when too few hours were observed. */
+  /** Commodities: units that seem to have been bought, judged by shrinking supply. Missing until the day is over, NaN when too few hours were observed. */
   moved: real("moved").array(),
+  /** Units counted as sold from listings that ended early. Missing on days before the count began. */
+  sold: real("sold").array(),
   /** Units listed in each UTC hour, 24 per item, of the items whose busy hours are shown. Kept while market analysis looks back that far. */
   hourlyIds: integer("hourly_ids").array(),
   hourlyQuantities: real("hourly_quantities").array(),

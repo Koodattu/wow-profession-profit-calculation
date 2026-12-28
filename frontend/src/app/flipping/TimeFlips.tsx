@@ -61,7 +61,7 @@ function WeekFlips({ sell, head, from }: { sell: SellWindow; head: ReactNode; fr
         : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label="Items likely to sell for more within a week" tabIndex={0}>
           <table className="grid-table sticky-head min-w-[1100px]">
             <thead><tr>
-              <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
+              <th scope="col" className="w-8 px-1 max-sm:hidden"><span className="sr-only">Watch</span></th>
               <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
               {header("Buy now at", "buyPrice", "The price that covers the cheapest tenth of the supply.")}
               {header("Sell around", "sellAt", "When the price should be highest. Server time.", "asc")}
@@ -93,8 +93,8 @@ function dayAndHour(time: string) {
 }
 
 function NameCells({ row, from }: { row: Row; from: string }) {
-  return <><td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
-    <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td></>;
+  return <><td className="px-1 max-sm:hidden"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
+    <td className="item-cell"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td></>;
 }
 
 function ResultCells({ row }: { row: Row }) {
@@ -119,7 +119,7 @@ function DailyFlips({ head, from }: { head: ReactNode; from: string }) {
       : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label="Items that are cheaper at one time of day" tabIndex={0}>
         <table className="grid-table sticky-head min-w-[1100px]">
           <thead><tr>
-            <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
+            <th scope="col" className="w-8 px-1 max-sm:hidden"><span className="sr-only">Watch</span></th>
             <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
             {header("Buy around", "buyHour", "Server time.", "asc")}
             {header("Buy at", "buyPrice", "Usual lowest price at that hour in the last week.")}

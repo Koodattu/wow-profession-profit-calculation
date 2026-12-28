@@ -1,0 +1,1 @@
+ALTER TABLE "market_days" ADD COLUMN "sold" real[];

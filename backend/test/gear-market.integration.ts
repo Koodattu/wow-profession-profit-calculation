@@ -3,7 +3,8 @@ import { db, sql } from "../src/db";
 import { items, regions } from "../src/db/schema";
 import itemRoutes from "../src/routes/items";
 import { createAuctionRefreshModule, type RealmAuctionInput } from "../src/services/auction-refresh";
-import { getGearListings, getGearVariants, getListedPetNames } from "../src/services/gear-market";
+import { getGearListings, getGearVariants } from "../src/services/gear-market";
+import searchRoutes from "../src/routes/search";
 
 const itemId = 2_147_480_001;
 const realmId = 2_147_480_001;
@@ -72,13 +73,16 @@ test("caged pets load one pet at a time", async () => {
   } });
   try {
     await refresh.refreshRealm("eu", petRealmId, new Set());
-    expect(await getListedPetNames()).toEqual(["Bombay Cat", "Mechanical Squirrel"]);
     const response = await itemRoutes.request(`/${cageId}/variants?pet=mechanical%20squirrel`);
     const { variants } = await response.json() as Awaited<ReturnType<typeof getGearVariants>>;
     expect(variants.map((variant) => [variant.pet?.name, variant.pet?.level]).sort()).toEqual([["Mechanical Squirrel", 1], ["Mechanical Squirrel", 25]]);
     expect((await getGearVariants(cageId, "No such pet")).variants).toEqual([]);
-    expect((await getGearVariants(cageId)).variants).toHaveLength(3);
-    expect(await (await itemRoutes.request("/pets")).json()).toEqual({ pets: ["Bombay Cat", "Mechanical Squirrel"] });
+    expect((await getGearVariants(cageId)).variants.filter((variant) => variant.pet)).toHaveLength(3);
+    const { pets } = await (await itemRoutes.request(`/pets?connectedRealmId=${petRealmId}`)).json() as { pets: object[] };
+    expect(pets).toMatchObject([
+      { name: "Bombay Cat", quality: 3, usual: 103, price: 103, listed: 1, realms: 1 }, { name: "Mechanical Squirrel", usual: 101, price: 101, listed: 2, realms: 1 },
+    ]);
+    expect(await (await searchRoutes.request("/?q=squirrel%20mech")).json()).toMatchObject({ pets: [{ itemId: cageId, name: "Mechanical Squirrel", price: 101 }] });
   } finally {
     await sql`DELETE FROM realm_latest WHERE connected_realm_id = ${petRealmId}`;
     await sql`DELETE FROM market_observations WHERE region_id = 'eu' AND connected_realm_id = ${petRealmId}`;

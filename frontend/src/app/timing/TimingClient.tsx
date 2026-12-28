@@ -50,14 +50,14 @@ export default function TimingClient() {
           </tr>)}</tbody>
         </table>
       </div>
-      <p className="border-t border-border px-3 py-2 text-xs text-muted">Against an average day. Faded values changed direction between the first and second half of the period, so do not count on them.</p>
+      <p className="border-t border-border px-3 py-2 text-xs text-muted">Against an average day. Values without a colour changed direction between the first and second half of the period, so do not count on them.</p>
     </Panel>
   </div>;
 }
 
 function Day({ effect, full }: { effect: WeekdayEffect | null; full: number }) {
   return <td className="text-center" style={effect?.consistent ? { background: tint(effect.value, full) } : undefined}>
-    {effect ? effect.consistent ? changeText(effect.value) : <span className="text-muted opacity-60">{changeText(effect.value)}<span className="sr-only"> (unreliable)</span></span> : <Change value={null} />}
+    {effect ? effect.consistent ? changeText(effect.value) : <span className="text-muted">{changeText(effect.value)}<span className="sr-only"> (unreliable)</span></span> : <Change value={null} />}
   </td>;
 }
 

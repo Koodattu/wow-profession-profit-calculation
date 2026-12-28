@@ -141,6 +141,13 @@
       "when": 1798407349050,
       "tag": "0019_busy_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798470832759,
+      "tag": "0020_counted_sales",
+      "breakpoints": true
     }
   ]
 }

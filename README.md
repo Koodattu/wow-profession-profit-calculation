@@ -11,7 +11,8 @@ A fast, compact EU Retail auction-house tracker with profession cost calculation
 - **Economy** — Value, units and items listed and gold traded per day, for the whole market or one kind of item
 - **Sell rates** — How much of what was listed really sold in the last two weeks, for commodities and single items
 - **Timing** — When gold and goods change hands, by hour and weekday, for each market
-- **Watchlist** — Star items, set a target price and see when it is reached; saved in the browser
+- **Battle Pets** — Every pet on sale with its price on your realm against the EU, and all listings of one pet
+- **Watchlist** — Star items and pets, set prices to buy below and sell above, and let the browser tell you when one is reached while Copper is open; saved in the browser
 - **Best Crafts** — Recipes across all professions ranked by profit and how much of the product sells
 - **Recipe Finder** — Compare all crafting scenarios side by side, search Midnight recipes by name or category, and sort by any column; filters survive a trip to recipe details
 - **Craft Plan** — Save recipe scenarios and craft counts in your browser, adjust quantities, and copy one combined shopping list with exact reagent IDs

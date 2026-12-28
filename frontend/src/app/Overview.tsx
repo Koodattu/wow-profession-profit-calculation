@@ -37,7 +37,7 @@ export default function Overview() {
   if (data && data.days < DAYS_NEEDED) return <EarlyMarket days={data.days} />;
   const market = `/items?traded=true${FOREVER ? "" : "&expansion=12"}`;
   const movers = data?.movers?.[period];
-  const periodSwitch = <Segmented<MoverPeriod> label="Compare with" options={PERIODS} value={period} onChange={setPeriod} />;
+  const periodSwitch = <div className="max-sm:order-1 max-sm:w-full"><Segmented<MoverPeriod> label="Compare with" options={PERIODS} value={period} onChange={setPeriod} /></div>;
   const moverHead = <><th scope="col">Item</th><th scope="col">30 days</th><th scope="col" className="num">Price</th><th scope="col" className="num">Change</th></>;
   return <div className="grid gap-3">
     <h1 className="sr-only">{FOREVER ? "WoW Forever" : "EU"} auction house today</h1>
@@ -126,7 +126,8 @@ function Rows<T extends { item: { id: number } }>({ rows, loading, empty, head, 
   children(row: T): ReactNode;
 }) {
   if (!rows?.length) return <div style={{ minHeight: 30 + limit * 29 }}>{!loading && <Notice>{empty}</Notice>}</div>;
-  return <div className="overflow-x-auto"><table className="grid-table [&_td]:px-2 [&_th]:px-2 pointer-fine:[&_td]:h-[29px]">
+  // Half the rows are enough on a phone, where the panels stand one below another.
+  return <div className="overflow-x-auto"><table className="grid-table max-sm:[&_tbody_tr:nth-child(n+6)]:hidden [&_td]:px-2 [&_th]:px-2 pointer-fine:[&_td]:h-[29px]">
     <thead><tr>{head}</tr></thead>
     <tbody>{rows.slice(0, limit).map((row) => <tr key={row.item.id}>{children(row)}</tr>)}</tbody>
   </table></div>;
@@ -142,7 +143,7 @@ const FOREVER_FILTERS: Record<string, Record<string, string>> = {
 const sectorChange = (sector: Sector, period: MoverPeriod) => period === "day" ? sector.change1d : period === "week" ? sector.change7d : sector.change30d;
 
 function Sectors({ sectors, period }: { sectors: Sector[] | undefined; period: MoverPeriod }) {
-  return <section aria-label="Markets by type" className={`grid min-h-[70px] grid-cols-2 gap-2 sm:grid-cols-4 ${FOREVER ? "lg:grid-cols-9" : "lg:grid-cols-7 min-[104rem]:grid-cols-[repeat(13,minmax(0,1fr))]"}`}>
+  return <section aria-label="Markets by type" className={`grid min-h-[70px] gap-2 max-sm:auto-cols-[8.5rem] max-sm:grid-flow-col max-sm:overflow-x-auto max-sm:[scrollbar-width:none] sm:grid-cols-4 ${FOREVER ? "lg:grid-cols-9" : "lg:grid-cols-7 min-[104rem]:grid-cols-[repeat(13,minmax(0,1fr))]"}`}>
     {sectors?.map((sector) => <Link key={sector.id} href={FOREVER ? `/items?type=commodity&${new URLSearchParams(FOREVER_FILTERS[sector.id])}` : `/timing?sector=${sector.id}`} className="panel group flex flex-col gap-1 px-2.5 py-2 hover:bg-card-hover">
       <span className="flex items-center gap-1.5 text-xs text-muted group-hover:text-foreground"><ItemIcon icon={SECTOR_ICONS[sector.id]} size={18} /><span className="truncate">{sector.name}</span></span>
       <span className="flex items-center justify-between gap-2 text-sm font-semibold"><Change value={sectorChange(sector, period)} /><Sparkline values={sector.spark} width={58} height={18} /></span>
@@ -206,7 +207,7 @@ function Watched({ rows: limit = ROWS }: { rows?: number }) {
       : ready && watched.length === 0 ? <Notice><p>Star an item to follow its price here.</p><Link href="/items" className="button mt-3">Find items</Link></Notice>
       : <Rows limit={limit} rows={rows} loading={!ready || loading} empty="These items are no longer sold."
         head={<><th scope="col">Item</th><th scope="col" className="num">Price</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Week</th></>}>
-        {({ item, reached }) => <><td className="fill"><ItemLink item={item} />{reached && <span className="sr-only">Target reached</span>}</td>
+        {({ item, reached }) => <><td className="fill"><ItemLink item={item} href={item.pet && `/items/${item.id}?pet=${encodeURIComponent(item.pet)}`} />{reached && <span className="sr-only">At your price</span>}</td>
           <td className={`num ${reached ? "bg-positive/15" : ""}`}><Money value={item.latestPrice?.minPrice} /></td><td className="num text-muted"><Money value={item.stats?.typical} /></td><td className="num"><Change value={item.stats?.change7d} /></td></>}
       </Rows>}
   </Panel>;

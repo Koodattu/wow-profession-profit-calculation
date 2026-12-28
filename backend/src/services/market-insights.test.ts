@@ -28,6 +28,12 @@ describe("market statistics", () => {
     expect(unitsMoved([100, 90, 300, 290, 290, 290, 290, 290, 290, 290, 290, 290, 290])).toBe(40);
     expect(unitsMoved([100, 50, 20])).toBeNaN();
   });
+
+  test("a block of listings that goes at once was not bought", () => {
+    const quantities = Array.from({ length: 25 }, (_, hour) => 10_000 - hour * 10 - (hour >= 12 ? 5_000 : 0));
+    // 23 hours of 10, and the hour that took 5,010 counts as three usual ones.
+    expect(unitsMoved(quantities)).toBe(260);
+  });
 });
 
 describe("dips", () => {

@@ -39,7 +39,7 @@ export async function recordMarketDay(regionId: string, now = new Date()): Promi
   }
 }
 
-/** Finishes days that are over: commodities from their sealed hourly prices, other items with the sales counted for them. */
+/** Finishes days that are over: commodities from their sealed hourly prices, then everything with the sales counted for it. */
 export async function completeMarketDays(now = new Date()): Promise<number> {
   const analyzedFrom = new Date(now.getTime() - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
   const files = await db.execute<HistoryFile & Record<string, unknown>>(sql`
@@ -51,8 +51,8 @@ export async function completeMarketDays(now = new Date()): Promise<number> {
   for (const file of files) await summarizeCommodityDay(file);
   await db.execute(sql`UPDATE market_days SET hourly_ids = NULL, hourly_quantities = NULL WHERE day < ${analyzedFrom}::date AND hourly_ids IS NOT NULL`);
   // Counting began partway through the first day of outcomes.
-  const realm = await db.execute(sql`
-    UPDATE market_days AS record SET moved = (
+  const counted = await db.execute(sql`
+    UPDATE market_days AS record SET sold = (
       SELECT array_agg(coalesce(sales.sold, 0)::real ORDER BY position)
       FROM unnest(record.item_ids) WITH ORDINALITY AS listed(item_id, position)
       LEFT JOIN (
@@ -60,9 +60,9 @@ export async function completeMarketDays(now = new Date()): Promise<number> {
         WHERE region_id = record.region_id AND day = record.day GROUP BY item_id
       ) sales ON sales.item_id = listed.item_id
     )
-    WHERE market = 'realm' AND moved IS NULL AND day < (now() AT TIME ZONE 'UTC')::date
+    WHERE sold IS NULL AND day < (now() AT TIME ZONE 'UTC')::date
       AND day > (SELECT min(day) FROM listing_outcomes WHERE region_id = record.region_id)
     RETURNING day
   `);
-  return files.length + realm.length;
+  return files.length + counted.length;
 }

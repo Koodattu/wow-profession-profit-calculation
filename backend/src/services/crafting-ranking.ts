@@ -52,7 +52,8 @@ function evaluate(recipe: RecipeValuation, scenario: RecipeScenario, analytics: 
   };
 }
 
-const byPotential = (a: CraftOpportunity, b: CraftOpportunity) => (b.potential ?? -1) - (a.potential ?? -1) || b.dependable - a.dependable;
+/** A profit on something nobody bought lately is worth less than any that sells. */
+const byPotential = (a: CraftOpportunity, b: CraftOpportunity) => Number(a.soldPerDay === 0) - Number(b.soldPerDay === 0) || (b.potential ?? -1) - (a.potential ?? -1) || b.dependable - a.dependable;
 
 const cache = new Map<string, Promise<CraftOpportunity[]>>();
 

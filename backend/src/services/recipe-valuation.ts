@@ -10,7 +10,7 @@ import {
   recipes,
   recipeSalvageTargets,
 } from "../db/schema";
-import { getCurrentItemMarkets, type MarketQuote } from "./current-market";
+import { getCurrentItemMarkets, getRealmQuotes, type MarketQuote } from "./current-market";
 import { vendorBuyPrice } from "./item-catalog";
 import { calculateGrossProfit } from "./profit-policy";
 import { getSalvagingRecipeConfigMap } from "./salvaging-config";
@@ -87,7 +87,8 @@ function groupBy<T, K>(rows: T[], keyFor: (row: T) => K): Map<K, T[]> {
 }
 
 async function getMarketQuotes(regionId: string, itemIds: number[], connectedRealmId?: number): Promise<Map<number, MarketQuote>> {
-  const markets = await getCurrentItemMarkets(regionId, itemIds, connectedRealmId);
+  if (connectedRealmId !== undefined) return getRealmQuotes(regionId, itemIds, connectedRealmId);
+  const markets = await getCurrentItemMarkets(regionId, itemIds);
   const quotes = new Map<number, MarketQuote>();
   for (const [itemId, market] of markets) {
     if (market.currentQuote) quotes.set(itemId, market.currentQuote);

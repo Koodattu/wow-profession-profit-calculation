@@ -6,11 +6,15 @@ import type {
   RecipeProfitResult,
 } from "./api";
 
+/** Whether better materials or concentration make another item. Gear has quality too, but every quality is one item with one lowest price. */
+export const hasRankedOutput = ({ scenarios }: Pick<ProfessionRecipeCost, "scenarios">) =>
+  scenarios.every((scenario) => scenario.outputItemId === null) || new Set(scenarios.map((scenario) => scenario.outputItemId)).size > 1;
+
 /** Forever has no crafting ranks. Its recipes use the key of rank 1. */
 export const NORMAL_SCENARIOS = FOREVER ? [{ scenarioKey: "rank:1:1", label: "One craft" }] as const : [
-  { scenarioKey: "rank:1:1", label: "Pure R1" },
-  { scenarioKey: "rank:2:2", label: "Pure R2" },
-  { scenarioKey: "rank:1:2", label: "Conc R1→R2" },
+  { scenarioKey: "rank:1:1", label: "R1 materials" },
+  { scenarioKey: "rank:2:2", label: "R2 materials" },
+  { scenarioKey: "rank:1:2", label: "R1 materials, concentration" },
 ] as const;
 
 export interface ProjectedRecipeScenario {

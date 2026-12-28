@@ -77,7 +77,7 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
         : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label={dips ? "Commodities below their usual price" : "Commodities above their usual price"} tabIndex={0}>
           <table className="grid-table sticky-head min-w-[1000px]">
             <thead><tr>
-              <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
+              <th scope="col" className="w-8 px-1 max-sm:hidden"><span className="sr-only">Watch</span></th>
               <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
               {dips ? <>
                 {header("Buy at", "buyPrice", "The price that covers the cheapest tenth of the supply.")}
@@ -91,7 +91,6 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
                 {header("Usual", "typical", "Median daily price of the last 14 days.")}
                 {header("Above usual", "deviation")}
               </>}
-              {header(dips ? "Worked before" : "Fell before", "rate", dips ? "How often similar dips could be resold at a profit within a week." : "How often similar spikes were cheaper a week later.")}
               {header("Week", "change7d")}
               {header("Sold a day", "movedPerDay", SOLD_TIP)}
               {header("Listed", "quantity")}
@@ -99,19 +98,19 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
             </tr></thead>
             <tbody>{dips
               ? sortRows(data.dips.rows, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "profit"]).map((row) => <tr key={row.item.id}>
-                <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
-                <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
+                <td className="px-1 max-sm:hidden"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
+                <td className="item-cell"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
                 <td className="num font-medium"><Money value={row.buyPrice} /></td><td className="num"><Money value={row.sellPrice} /></td>
                 <td className="num"><Money value={row.profitPerUnit} signed /></td><td className="num">{percent(row.roi)}</td>
                 <td className="num">{whole(row.units)}</td><td className="num font-medium"><Money value={row.profit} signed /></td>
-                <Shared rate={row.rate} stats={row.stats} />
+                <Shared stats={row.stats} />
               </tr>)
               : sortRows(data.spikes.rows, sort, (row, key) => key === "name" ? row.item.name : { ...row.stats, ...row }[key as "deviation"]).map((row) => <tr key={row.item.id}>
-                <td className="px-1"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
-                <td className="max-w-80 min-w-56"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
+                <td className="px-1 max-sm:hidden"><WatchButton itemId={row.item.id} name={row.item.name} /></td>
+                <td className="item-cell"><ItemLink item={row.item} href={`/items/${row.item.id}${from}`} /></td>
                 <td className="num font-medium"><Money value={row.stats.price} /></td><td className="num"><Money value={row.stats.typical} /></td>
                 <td className="num font-medium"><Change value={row.deviation} /></td>
-                <Shared rate={row.rate} stats={row.stats} />
+                <Shared stats={row.stats} />
               </tr>)}
             </tbody>
           </table>
@@ -120,9 +119,9 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
   </FlipsPage>;
 }
 
-function Shared({ rate, stats }: { rate: number | null; stats: { change7d: number | null; movedPerDay: number | null; quantity: number; spark: (number | null)[] } }) {
+function Shared({ stats }: { stats: { change7d: number | null; movedPerDay: number | null; quantity: number; spark: (number | null)[] } }) {
   return <>
-    <td className="num">{rate === null ? <Unknown /> : percent(rate)}</td><td className="num"><Change value={stats.change7d} /></td>
+    <td className="num"><Change value={stats.change7d} /></td>
     <td className="num">{stats.movedPerDay === null ? <Unknown /> : soldText(stats.movedPerDay)}</td><td className="num">{whole(stats.quantity)}</td><td><Sparkline values={stats.spark} width={120} /></td>
   </>;
 }
@@ -136,7 +135,8 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
   const direction: FlipDirection = params.get("direction") === "from" ? "from" : "to";
   const kind = KINDS.find(([key]) => key === params.get("kind"))?.[0] ?? "";
   const { filters, key: filterKey } = useFlipFilters(DEFAULT_BUDGET);
-  const [sort, setSort] = useState<SortState>({ key: "profit", direction: "desc" });
+  // The server's order weighs profit by how often the item sells.
+  const [sort, setSort] = useState<SortState>({ key: "rank", direction: "desc" });
   const flips = useApi(realmId === null ? null : `${realmId}:${direction}:${kind}:${filterKey}`,
     () => fetchRealmFlips(realmId!, direction, kind || undefined, filters));
   const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
@@ -146,7 +146,7 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
     if (!option) return <span className="text-muted">Any realm</span>;
     return option.label === option.fullLabel ? option.label : <Hint tip={option.fullLabel}>{option.label}</Hint>;
   };
-  const rows = flips.data ? sortRows(flips.data.rows, sort, (row, key) => key === "name" ? flipName(row) : key === "sellRate" ? row.sales?.sellRate : row[key as "profit"]) : null;
+  const rows = flips.data ? sort.key === "rank" ? flips.data.rows : sortRows(flips.data.rows, sort, (row, key) => key === "name" ? flipName(row) : key === "sellRate" ? row.sales?.sellRate : row[key as "profit"]) : null;
   return <FlipsPage head={<>{head}
     <Segmented<FlipDirection> label="Direction" options={[["to", `Sell on ${mine}`], ["from", `Buy on ${mine}`]]} value={direction} onChange={(next) => setQuery({ direction: next === "to" ? null : next })} />
     <Segmented label="Item type" options={KINDS} value={kind} onChange={(next) => setQuery({ kind: next || null })} />
@@ -169,7 +169,7 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
             {header("Realms", "realms", "Realms that list this exact version now. More realms make the price more trustworthy.")}
           </tr></thead>
           <tbody>{rows.map((row) => <tr key={`${row.item.id}:${row.variantId}:${row.buyRealmId}`}>
-            <td className="max-w-96 min-w-64"><ItemLink item={row.pet ? { id: row.item.id, name: row.pet.name, icon: row.pet.icon, itemQuality: row.pet.quality } : row.item} href={`/items/${row.item.id}${from}&scope=eu${row.pet ? `&pet=${encodeURIComponent(row.pet.name)}` : ""}`}>
+            <td className="item-cell"><ItemLink item={row.pet ? { id: row.item.id, name: row.pet.name, icon: row.pet.icon, itemQuality: row.pet.quality } : row.item} href={`/items/${row.item.id}${from}&scope=eu${row.pet ? `&pet=${encodeURIComponent(row.pet.name)}` : ""}`}>
               {row.pet?.level != null && <span className="flex-none text-xs text-muted">Level {row.pet.level} pet</span>}
             </ItemLink></td>
             <td className="num">{row.itemLevel ?? <span className="text-muted">–</span>}</td>

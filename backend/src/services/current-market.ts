@@ -258,6 +258,13 @@ export async function getCurrentItemMarkets(regionId: string, itemIds: number[],
   return markets;
 }
 
+/** Lowest listings on one realm. Cheaper than full markets, which also compare every realm in the region. */
+export async function getRealmQuotes(regionId: string, itemIds: number[], connectedRealmId: number): Promise<Map<number, MarketQuote>> {
+  const quotes = await loadCommodityQuotes(regionId, itemIds, db);
+  const local = await loadSelectedRealmQuotes(regionId, itemIds.filter((itemId) => !quotes.has(itemId)), connectedRealmId, db);
+  return new Map([...quotes, ...local]);
+}
+
 export async function getCurrentRealmComparison(regionId: string, itemId: number): Promise<ConnectedRealmQuote[]> {
   const latestPrices = await db
     .select({
