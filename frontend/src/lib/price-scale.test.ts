@@ -25,6 +25,7 @@ test("axis values are round and stay inside the range", () => {
   expect(niceTicks(823_000, 3_160_000)).toEqual([1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000]);
   expect(niceTicks(3, 9)).toEqual([4, 6, 8]);
   expect(niceTicks(5, 5)).toEqual([5]);
+  expect(niceTicks(10_460, 10_720, 100)).toEqual([10_500, 10_600, 10_700]);
 });
 
 test("ordinary movement has nothing to pin, and gaps are ignored", () => {

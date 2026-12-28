@@ -1,63 +1,33 @@
 .market :is(button, select, a, summary):focus-visible, .drawer :is(button, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .market button, .drawer button { cursor: pointer; }
 .market button:disabled, .drawer button:disabled { opacity: .4; cursor: not-allowed; }
-.market { min-width: 0; }
+.footnote { margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.controls { display: grid; gap: 10px; padding: 12px; }
+.controls > :global(.segmented) { display: flex; }
+.controls > :global(.segmented) button { flex: 1; }
+.marketSummary div { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.marketSummary dt { font-size: 13px; color: var(--muted); }
 .mobileFilterToggle { display: none; }
-.marketToolbar, .resultsToolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.footnote { font-size: 12px; color: var(--muted); line-height: 1.65; }
-.footnote { margin-top: 16px; }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
-.segmented button { min-height: 26px; padding: 0 10px; border-radius: 3px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.segmented button[aria-pressed="true"] { background: #4a3b30; color: var(--foreground); }
-.segmented button:hover:not(:disabled) { color: var(--foreground); }
-.marketSummary { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-right: auto; font-size: 13px; }
-.marketSummary div { display: flex; gap: 6px; }
-.marketSummary dt { color: var(--muted); }
-.marketSummary dd { font-weight: 600; }
-.marketToolbar { flex-wrap: wrap; gap: 6px 16px; justify-content: flex-start; min-height: 36px; padding-bottom: 8px; }
-.gold { color: var(--gold); }
-.offerSurface { container-type: inline-size; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
-.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.filter { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 0 1 180px; font-size: 12px; color: var(--muted); }
-.filter select { min-height: 32px; width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); font-size: 13px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; gap: 8px 12px; }
+.filter { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.filter select { min-height: 32px; width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--background); color: var(--foreground); font-size: 13px; }
 .filter select:hover { border-color: var(--muted); }
-.moreFilters { font-size: 13px; position: relative; }
-.moreFilters summary { padding: 6px 8px; cursor: pointer; min-height: 32px; color: var(--muted); }
-.moreFilters > div { position: absolute; top: 46px; right: 0; z-index: 10; width: 260px; padding: 16px; display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: 0 12px 30px #0008; }
-.moreFilters .filter { flex: none; }
-.textButton { font-size: 13px; color: var(--accent); padding: 10px 4px; }
-.resultsToolbar { padding: 6px 10px; }
-.resultsToolbar h2 { font-size: 14px; font-weight: 600; }
-.resultsToolbar h2 span { color: var(--muted); font-weight: 400; }
-.sort { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.sort select { background: var(--card); color: var(--foreground); padding: 6px; max-width: 160px; }
-.offerGrid { display: grid; grid-template-columns: minmax(210px, 1.2fr) minmax(180px, 1fr) minmax(170px, 1fr) 64px 22px; gap: 16px; align-items: center; padding: 4px 10px; width: 100%; text-align: left; }
-.onlyVersion { max-height: 26rem; overflow-y: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; margin-top: 12px; padding: 0 10px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.textButton { font-size: 13px; color: var(--accent); padding: 6px 4px; }
+/* One line to a version. Without the room for it, stats go under the version and the count under the price. */
+.level { font-weight: 600; }
+.version { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; overflow: hidden; text-align: left; }
+.narrow { display: none; }
+@container (max-width: 640px) {
+  .versions :is(td, th) { padding: 0 8px; }
+}
+@container (max-width: 520px) {
+  .versions .wide { display: none; }
+  .versions .narrow { display: block; font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+  .versions :is(td, tbody th) { height: 44px; }
+}
+.onlyVersion { padding: 0 12px 12px; }
 .onlyVersion .listings { border-top: 0; padding-top: 10px; }
 .onlyVersion .listings h3 { margin-bottom: 6px; }
-.columnHead { font-size: 11px; color: var(--muted); padding-top: 0; padding-bottom: 6px; }
-.columnHead > :not(:first-child, .statCell) { text-align: right; }
-.columnHead .statCell { font-size: inherit; color: inherit; }
-.noStats.offerGrid { grid-template-columns: minmax(0, 1fr) auto 64px 22px; }
-.forever.offerGrid { grid-template-columns: minmax(0, 1fr) minmax(110px, 150px) minmax(110px, 150px) 64px 64px 22px; }
-.offerRow { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); transition: background 140ms; }
-.offerRow:hover { background: var(--card-hover); }
-.offerRow:focus-visible { position: relative; outline-offset: -3px !important; }
-.offerRow:last-child { border-radius: 0 0 6px 6px; }
-.versionCell { display: flex; gap: 14px; align-items: center; min-width: 0; }
-.versionCell strong { display: block; font-size: 14px; font-weight: 550; }
-.versionCell small, .statCell small, .priceCell small { display: block; font-size: 11px; color: var(--muted); line-height: 1.4; }
-.levelBadge { display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; width: 42px; min-height: 34px; border: 1px solid color-mix(in srgb, var(--q4) 40%, transparent); background: color-mix(in srgb, var(--q4) 12%, var(--card)); border-radius: 7px; color: var(--q4); font-size: 15px; font-weight: 600; }
-.levelBadge small { font-size: 9px; line-height: 1.2; color: var(--q4); font-weight: 400; }
-.statCell { font-size: 12px; color: var(--foreground); }
-.priceCell { text-align: right; font-variant-numeric: tabular-nums; }
-.priceCell strong { font-size: 14px; font-weight: 550; white-space: nowrap; }
-.countCell { text-align: right; font-size: 13px; color: var(--muted); }
-.rowArrow { color: var(--muted); font-size: 18px; text-align: right; }
-.offerRow:hover .rowArrow { color: var(--accent); }
-.mobileStats { display: none; }
-.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--border); padding: 4px 10px; font-size: 12px; color: var(--muted); }
-.pagination button { padding: 4px 0; min-height: 30px; color: var(--foreground); }
 .empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 14px; }
 .empty h2, .empty h3 { color: var(--foreground); font-weight: 600; font-size: 18px; margin-bottom: 10px; }
 .empty p { max-width: 480px; margin: 8px auto 16px; line-height: 1.7; }
@@ -71,7 +41,7 @@
 .drawerBody { padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
 .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: 8px; }
 .drawerBody h2 { font-size: 24px; font-weight: 650; letter-spacing: -.03em; }
-.drawerVersion { color: var(--q4); font-size: 15px; margin-top: 8px; }
+.drawerVersion { font-size: 15px; margin-top: 8px; }
 .drawerStats { font-size: 13px; color: var(--foreground); margin: 12px 0; }
 .wowhead { display: inline-block; font-size: 12px; color: var(--accent); padding: 6px 0; }
 .wowhead:hover { text-decoration: underline; }
@@ -90,54 +60,19 @@
 .listings td strong { font-weight: 500; font-size: 14px; }
 .listings td small { display: block; color: var(--muted); font-size: 10px; margin-top: 4px; }
 .listings td small a:hover { color: var(--accent); }
-.listings .pagination { padding: 10px 0; }
 .onlyVersion .listings td { padding: 5px 0; vertical-align: baseline; }
 .onlyVersion .listings td small { display: inline; margin: 0 0 0 10px; }
 .technicalDetails { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 18px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 .technicalDetails summary { cursor: pointer; margin-bottom: 10px; padding: 5px 0; }
 .technicalDetails p { margin: 8px 0; }
-/* Beside the price history the stats move under the version, as they do on a phone. */
-@container (max-width: 760px) {
-  .offerGrid { grid-template-columns: minmax(0, 1fr) auto 52px 16px; gap: 12px; }
-  .forever.offerGrid { grid-template-columns: minmax(0, 1fr) 92px 92px 54px 50px 16px; gap: 10px; }
-  .statCell { display: none; }
-  .versionCell .mobileStats { display: block; font-size: 11px; line-height: 1.4; }
-}
-/* In the column beside the chart the number of listings moves under the price. */
-@container (max-width: 520px) {
-  .offerGrid, .noStats.offerGrid { grid-template-columns: minmax(0, 1fr) auto; }
-  .forever.offerGrid { grid-template-columns: minmax(0, 1fr) 76px 76px 50px; }
-  .filter { flex: 1 1 calc(50% - 12px); }
-  .versionCell { gap: 10px; }
-  .versionCell strong, .priceCell strong { font-size: 13px; }
-  .offerGrid > .rowArrow, .offerGrid > :nth-last-child(2) { display: none; }
-  .columnHead > :last-child { display: none; }
-  .priceCell .mobileStats { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); }
-}
 @media (max-width: 780px) {
-  .marketToolbar { align-items: center; gap: 8px; flex-wrap: wrap; }
-  .mobileFilterToggle { display: block; font-size: 12px; min-height: 44px; padding: 8px; color: var(--accent); }
-  .filters { display: none; padding: 14px; gap: 10px; }
-  .filters[data-open="true"] { display: flex; }
-  .filter { flex-basis: calc(50% - 10px); }
-  .moreFilters > div { left: 0; right: auto; }
-  .resultsToolbar { padding: 10px 14px; align-items: flex-start; gap: 8px; flex-direction: column; }
-  .resultsToolbar h2 { font-size: 13px; }
-  .sort { width: 100%; justify-content: space-between; }
-  .columnHead { display: none !important; }
-  .offerGrid { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 14px; }
-  .noStats.offerGrid, .forever.offerGrid { grid-template-columns: minmax(0, 1fr) auto; }
-  .statCell, .countCell, .rowArrow { display: none; }
-  .versionCell { gap: 8px; align-items: flex-start; }
-  .versionCell strong { font-size: 12px; }
-  .versionCell small, .priceCell small { font-size: 10px; }
-  .levelBadge { width: 36px; min-height: 38px; font-size: 14px; }
-  .mobileStats { display: block; font-size: 10px; line-height: 1.7; color: var(--muted); }
-  .priceCell strong { font-size: 12px; }
+  .mobileFilterToggle { display: block; font-size: 12px; min-height: 44px; text-align: left; color: var(--accent); }
+  .filters { display: none; }
+  .filters[data-open="true"] { display: grid; }
   .drawerBody { padding: 20px; }
   .drawerHeader { padding: 10px 20px; }
   .drawerBody h2 { font-size: 22px; }
 }
 @media (pointer: coarse) {
-  .segmented button, .filter select, .moreFilters summary, .pagination button, .offerRow { min-height: 44px; }
+  .controls > :global(.segmented) button, .filter select { min-height: 44px; }
 }

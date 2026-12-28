@@ -98,16 +98,52 @@ test("combines both stat filters and can recover from an empty result", async ()
   expect(screen.getAllByRole("button", { name: /View listings for/ })).toHaveLength(2);
 });
 
-test("changing realms resets version pagination instead of leaving a blank page", async () => {
-  const variants = Array.from({ length: 15 }, (_, index) => variant(`v${index}`, 280 + index));
+test("lists every version at once, and starts from the top on another realm", async () => {
+  const variants = Array.from({ length: 40 }, (_, index) => variant(`v${index}`, 280 + index));
   state.variants.mockResolvedValue({ dataVersion: {}, variants });
   const view = render(<GearMarket item={item} />);
   await screen.findByRole("button", { name: /View listings for ilvl 280/ });
-  fireEvent.click(screen.getByRole("button", { name: "Next →" }));
-  expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /View listings for/ })).toHaveLength(40);
+  screen.getByRole("region", { name: "Versions" }).scrollTop = 500;
   state.realm = { ...state.realm, status: "ready", selectedId: 2 };
   view.rerender(<GearMarket item={item} />);
-  expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /View listings for/ })).toHaveLength(40);
+  expect(screen.getByRole("region", { name: "Versions" }).scrollTop).toBe(0);
+});
+
+test("loads more auctions when the end of the list is scrolled into view, and can retry a part that failed", async () => {
+  let reachEnd = () => {};
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { reachEnd = () => callback([{ isIntersecting: true }]); }
+    observe() {}
+    disconnect() {}
+  });
+  const part = (page: number, ...ids: string[]) => ({ ...listings("x"), listings: ids.map((id) => ({ ...listings(id).listings[0] })), total: 3, page, totalPages: 2 });
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("many", 318)] });
+  state.listings.mockResolvedValueOnce(part(1, "1", "2")).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(part(2, "2", "3"));
+  render(<GearMarket item={item} />);
+  fireEvent.click(await screen.findByRole("button", { name: /View listings for ilvl 318/ }));
+  await screen.findByText("#2");
+  expect(state.listings).toHaveBeenCalledTimes(1);
+  act(() => reachEnd());
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  await screen.findByText("#3");
+  expect(state.listings).toHaveBeenLastCalledWith(item.id, 1, "many", 2);
+  expect(screen.getAllByText(/^#\d$/).map((link) => link.textContent)).toEqual(["#1", "#2", "#3"]);
+  expect(screen.queryByText("Loading more listings…")).toBeNull();
+  vi.unstubAllGlobals();
+});
+
+test("a level shared by every version is said once instead of in each row", async () => {
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("a", 63), { ...variant("b", 63), stats: [{ id: 36, name: "Haste" }] }] });
+  const view = render(<GearMarket item={item} />);
+  expect(await screen.findByText("Item level 63")).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "ilvl" })).toBeNull();
+  view.unmount();
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("a", 63), variant("b", 70)] });
+  render(<GearMarket item={item} />);
+  expect(await screen.findByRole("columnheader", { name: "ilvl" })).toBeVisible();
+  expect(screen.queryByText(/^Item level \d/)).toBeNull();
 });
 
 test("shows an actionable other-realm empty state and falls back to EU without a saved realm", async () => {

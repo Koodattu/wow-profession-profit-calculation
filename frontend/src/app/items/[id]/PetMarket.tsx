@@ -14,7 +14,7 @@ export default function PetMarket({ item, initialScope, initialPet }: { item: It
   // A linked pet loads at once, without waiting for the names.
   const pet = typed === initialPet.trim().toLowerCase() ? initialPet : listed.data?.pets.find((name) => name.toLowerCase() === typed);
 
-  return <div className="grid gap-3">
+  return <div className="grid max-w-4xl gap-3">
     <label className="flex items-center gap-2 text-xs text-muted">Pet
       <input type="search" list="listed-pets" className="control w-full max-w-80" value={text} onChange={(event) => setText(event.target.value)} />
     </label>

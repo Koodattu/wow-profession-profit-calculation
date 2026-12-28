@@ -58,7 +58,7 @@ export default function ItemHistory({ item }: { item: Item }) {
   }
 
   const chart = compare ? "Listing prices" : selectedMeasure.label;
-  return <section className="panel" aria-label="Price history">
+  return <section className="panel flex flex-col" aria-label="Price history">
     <div className="panel-head">
       <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${dailyOnly && !FOREVER ? " The usual lowest price across all realms." : ""}${realmHistory ? " All versions of the item are combined." : ""}`}>Price history</Hint> · {scope}</h2>
       {latest && !dailyOnly && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
@@ -71,7 +71,7 @@ export default function ItemHistory({ item }: { item: Item }) {
     {detail.status === "selection-required" ? <Notice>Pick a realm at the top to see its price history.</Notice>
       : detail.status === "error" ? <div className={styles.empty} role="alert"><p>Price history did not load.</p><button type="button" className="button" onClick={detail.retry}>Retry history</button></div>
       : detail.status === "loading" ? <div className="grid min-h-105 place-items-center text-muted" role="status">Loading price history…</div>
-      : <div className="p-3">
+      : <div className="flex flex-1 flex-col p-3">
         {detail.status === "refresh-error" && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
           <p className="text-negative">History did not refresh. Showing previously loaded history.</p>
           <button type="button" className="button" onClick={detail.retry}>Retry history</button>

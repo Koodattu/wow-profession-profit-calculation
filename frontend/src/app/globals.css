@@ -231,16 +231,51 @@ p {
   /* Item and recipe pages: what it is on the left, how its price moved in the middle, what surrounds it on the right. */
   .detail { --card-width: 22rem; display: grid; align-items: start; gap: 12px; }
   .detail > * { display: grid; min-width: 0; align-content: start; gap: 12px; }
-  .detail-listings { --card-width: 28rem; }
+  .detail-market { display: grid; min-width: 0; gap: 12px; }
+  .detail-offers { display: flex; min-width: 0; flex-direction: column; gap: 12px; container-type: inline-size; }
+  .detail-offers > * { min-height: 0; }
+  .detail-list > .panel-head,
+  .detail-list:not(:last-child) { flex: none; }
+  .detail-list { display: flex; max-height: 80dvh; flex-direction: column; }
   @media (min-width: 64rem) {
     .detail { grid-template-columns: var(--card-width) minmax(0, 1fr); grid-template-rows: auto 1fr; }
     .detail-main { grid-column: 2; grid-row: 1 / -1; }
   }
   @media (min-width: 100rem) {
     .detail { --card-width: 24rem; }
-    .detail-listings { --card-width: 29rem; }
     .detail:has(> aside) { grid-template-columns: var(--card-width) minmax(0, 1fr) 20rem; }
     .detail > aside { grid-column: 3; grid-row: 1 / -1; }
+  }
+  /* With listings, the list is as tall as what is beside it, and stays in view when that is taller than the window. */
+  @media (min-width: 64rem) {
+    .detail-listings {
+      --page-head: 6.25rem;
+      gap: 0 12px;
+      align-items: stretch;
+      grid-template: "card offers" auto "filters offers" auto "aside offers" auto "chart offers" 1fr / minmax(24rem, 1fr) minmax(0, 44rem);
+    }
+    .detail-listings > :first-child,
+    .detail-listings .detail-market { display: contents; }
+    .detail-listings .detail-card { grid-area: card; }
+    .detail-listings .detail-filters { grid-area: filters; margin-top: 12px; }
+    .detail-listings > aside { grid-area: aside; margin-top: 12px; }
+    .detail-listings > .detail-main { grid-area: chart; align-content: stretch; margin-top: 12px; }
+    .detail-listings .detail-offers {
+      position: sticky;
+      top: var(--page-head);
+      grid-area: offers;
+      align-self: start;
+      height: min(100%, calc(100dvh - var(--page-head) - 12px));
+      min-height: clamp(32rem, calc(100dvh - var(--page-head) - 12px), 42rem);
+      container-type: size;
+    }
+    .detail-listings .detail-list { max-height: none; }
+  }
+  @media (min-width: 100rem) {
+    .detail-listings,
+    .detail-listings:has(> aside) { grid-template: "card offers chart" auto "filters offers chart" auto "aside offers chart" 1fr / 22rem 38rem minmax(0, 1fr); }
+    .detail-listings { --page-head: 4rem; }
+    .detail-listings > .detail-main { margin-top: 0; }
   }
   .scroll-area { overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 

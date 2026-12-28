@@ -37,6 +37,8 @@ interface Props {
 const MAX_DOTTED_POINTS = 60;
 /** Light enough to read the price lines in front of the bars. */
 const SUPPLY_OPACITY = 0.28;
+/** Prices from a gold up are written without copper, so closer ticks would repeat their label. */
+const smallestStep = (bottom: number) => bottom >= 10_000 ? 100 : 1;
 const count = (value: number) => Math.round(value).toLocaleString("en-GB");
 const compactCount = (value: number) => compactGold(value * 10_000);
 
@@ -174,7 +176,7 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
             {plot.resets.map((time) => <ReferenceLine key={time} yAxisId="left" x={time} stroke="var(--gold)" strokeOpacity={0.35} strokeDasharray="2 4" />)}
             <YAxis
               yAxisId="left" domain={scale && top !== null ? [scale.bottom, top] : [0, "auto"]} allowDataOverflow={scale !== null}
-              ticks={scale && top !== null ? niceTicks(scale.bottom, top) : undefined}
+              ticks={scale && top !== null ? niceTicks(scale.bottom, top, smallestStep(scale.bottom)) : undefined}
               tick={{ fill: "var(--muted)", fontSize: 12 }}
               tickFormatter={(value) => {
                 const parsed = parseNumericValue(value);

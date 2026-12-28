@@ -21,14 +21,14 @@ export function DetailPage({ name, icon, quality, fallback, back, meta, card, wo
   card?: ReactNode;
   wowhead: readonly [WowheadType, number];
   actions?: ReactNode;
-  /** Goes under the card, and makes its column wider. */
+  /** Takes the column beside the card, with its filters under the card. */
   listings?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
 }) {
   return <div className={`detail ${listings ? "detail-listings" : ""}`}>
     <div>
-      <section className="panel grid gap-3 p-3" aria-labelledby="detail-name">
+      <section className="panel detail-card grid gap-3 p-3" aria-labelledby="detail-name">
         <div className="flex min-w-0 items-center gap-3">
           <ItemIcon icon={icon} quality={quality} size={40} fallback={fallback} />
           <div className="min-w-0">

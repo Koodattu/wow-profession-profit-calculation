@@ -21,12 +21,12 @@ export function supplyScale(values: readonly number[]): { ticks: number[]; top: 
   return { ticks: niceTicks(0, top), top };
 }
 
-/** Round values (1, 2 or 5 times a power of ten) inside a range, about five of them. */
-export function niceTicks(bottom: number, top: number): number[] {
+/** Round values (1, 2 or 5 times a power of ten) inside a range, about five of them and at least the given step apart. */
+export function niceTicks(bottom: number, top: number, smallestStep = 1): number[] {
   const rough = (top - bottom) / 5;
   if (!(rough > 0)) return [bottom];
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(1, [1, 2, 5, 10].find((factor) => factor * power >= rough)! * power);
+  const step = Math.max(smallestStep, [1, 2, 5, 10].find((factor) => factor * power >= rough)! * power);
   const ticks: number[] = [];
   for (let tick = Math.ceil(bottom / step) * step; tick <= top; tick += step) ticks.push(Math.round(tick));
   return ticks;
