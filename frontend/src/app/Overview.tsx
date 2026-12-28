@@ -94,9 +94,9 @@ function EarlyMarket({ days }: { days: number }) {
       <div className="grid gap-3 lg:max-2xl:col-span-2 lg:max-2xl:grid-cols-2">
         <Panel title="Market by type" actions={<More href="/economy" label="Economy" />}>
           {totals.failed ? <Notice alert retry={totals.retry}>The market totals did not load.</Notice> : <div className="overflow-x-auto"><table className="grid-table [&_td]:px-2 [&_th]:px-2 pointer-fine:[&_td]:h-[29px]">
-            <thead><tr><th scope="col">Type</th><th scope="col" className="num">Listed value</th><th scope="col" className="num">Units</th><th scope="col" className="num">Items</th></tr></thead>
+            <thead><tr><th scope="col" className="w-32">Type</th><th scope="col" className="num">Listed value</th><th scope="col" className="num">Units</th><th scope="col" className="num">Items</th></tr></thead>
             <tbody>{types?.slice(0, 13).map((type) => <tr key={type.category}>
-              <td className="fill"><Link href={`/items?${new URLSearchParams({ category: type.category ?? "unknown" })}`} className="row-link">{type.category ?? "Unknown"}</Link></td>
+              <td><Link href={`/items?${new URLSearchParams({ category: type.category ?? "unknown" })}`} className="row-link">{type.category ?? "Unknown"}</Link></td>
               <td className="num"><Money value={type.value} compact /></td><td className="num">{Math.round(type.units).toLocaleString("en-GB")}</td><td className="num">{Math.round(type.items).toLocaleString("en-GB")}</td>
             </tr>)}</tbody>
           </table></div>}
@@ -164,15 +164,16 @@ function BestCrafts({ rows = ROWS, perProfession = 3, maxCost, title = "Best cra
   const realm = useSelectedRealm();
   const realmId = realm.status === "ready" ? realm.selectedId : null;
   const crafts = useApi(realmId === null ? null : String(realmId), () => fetchBestCrafts(realmId!));
+  const roomy = rows > ROWS;
   const affordable = maxCost === undefined ? crafts.data : crafts.data?.filter((craft) => craft.cost <= maxCost) ?? null;
   return <Panel title={<Hint title={title} tip={tip ?? `Ranked by what a crafter supplying 5% of daily sales would earn, after materials and the auction cut. ${perProfession === 3 ? "Three" : "Five"} per profession at most.`}>{title}</Hint>} actions={<More href="/professions" label="All crafts" />}>
     {realm.status === "selection-required" ? <Notice>Pick your realm at the top to see what is worth crafting.</Notice>
       : crafts.failed || realm.status === "error" ? <Notice alert retry={crafts.retry}>Crafts did not load.</Notice>
       : <Rows limit={rows} rows={varied(affordable, perProfession)} loading={crafts.loading || realmId === null} empty="No recipe makes a profit right now."
-        head={<><th scope="col">Recipe</th><th scope="col" className="num">Cost</th><th scope="col" className="num">Profit</th><th scope="col" className="num">Margin</th></>}>
+        head={<><th scope="col" className={roomy ? "w-56" : undefined}>Recipe</th><th scope="col" className="num">Cost</th>{roomy && <th scope="col" className="num max-sm:hidden">Sells for</th>}<th scope="col" className="num">Profit</th><th scope="col" className="num">Margin</th></>}>
         {(craft) => <>
-          <td className="fill"><ItemLink item={{ ...craft.item, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`} /></td>
-          <td className="num text-muted"><Money value={craft.cost} /></td><td className="num"><Money value={craft.netProfit} signed /></td><td className="num">{percent(craft.margin)}</td>
+          <td className={roomy ? "max-sm:w-full max-sm:max-w-0" : "fill"}><ItemLink item={{ ...craft.item, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`} /></td>
+          <td className="num text-muted"><Money value={craft.cost} /></td>{roomy && <td className="num text-muted max-sm:hidden"><Money value={craft.revenue} /></td>}<td className="num"><Money value={craft.netProfit} signed /></td><td className="num">{percent(craft.margin)}</td>
         </>}
       </Rows>}
   </Panel>;

@@ -4,7 +4,8 @@ import type { GearVariant, Item } from "@/lib/api";
 
 const api = vi.hoisted(() => ({ variants: vi.fn(), pets: vi.fn() }));
 vi.mock("@/lib/selected-realm", () => ({ useSelectedRealm: () => ({ status: "ready", selectedId: 1, options: [{ id: 1, label: "Alpha", fullLabel: "Alpha" }] }) }));
-vi.mock("@/lib/api", async (original) => ({ ...await original<object>(), fetchGearVariants: api.variants, fetchListedPets: api.pets }));
+vi.mock("@/lib/api", async (original) => ({ ...await original<object>(), fetchGearVariants: api.variants, fetchListedPets: api.pets,
+  fetchGearListings: async () => ({ listings: [], total: 0, totalPages: 0, page: 1, observedAt: "", detailsAvailable: true }) }));
 import PetMarket from "./PetMarket";
 
 const item: Item = { id: 82800, name: "Pet Cage", itemQuality: 1, qualityRank: null, isReagent: false, isCraftedOutput: false, marketType: "realm", itemClass: "Miscellaneous", itemSubclass: "BattlePet", inventoryType: "NON_EQUIP" };

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Each } from "@/components/Crafting";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { Rank, RankedText } from "@/components/ItemLink";
@@ -136,9 +137,9 @@ export default function CraftPlanClient() {
               {valuation.materials.map((material) => <li key={material.itemId} className="link-row flex min-h-8 items-center gap-2 px-3 text-[13px] pointer-coarse:min-h-11">
                 <span className="min-w-12 flex-none text-right font-medium">{material.quantity.toLocaleString("en-GB")}</span>
                 <ItemIcon icon={material.icon} quality={material.itemQuality} />
-                <WowheadLink type="item" id={material.itemId} href={`/items/${material.itemId}?from=${encodeURIComponent("/craft-plan#plan-shopping")}`} className={`row-link min-w-0 ${getItemQualityClass(material.itemQuality)}`}><ItemName>{material.itemName}</ItemName></WowheadLink>
+                <WowheadLink about={["item", material.itemId]} href={`/items/${material.itemId}?from=${encodeURIComponent("/craft-plan#plan-shopping")}`} className={`row-link min-w-0 ${getItemQualityClass(material.itemQuality)}`}><ItemName>{material.itemName}</ItemName></WowheadLink>
                 <Rank value={material.qualityRank} />{material.fromVendor && <span className="text-xs text-muted">Vendor</span>}
-                <span className="ml-auto pl-3">{material.totalPrice === null ? <span className="text-muted">Not for sale</span> : <Money value={material.totalPrice} />}</span>
+                <span className="ml-auto flex-none py-1 pl-3 text-right">{material.totalPrice === null ? <span className="text-muted">Not for sale</span> : <><Money value={material.totalPrice} />{material.quantity > 1 && <Each price={material.unitPrice} />}</>}</span>
               </li>)}
             </ul> : <Notice>Loading materials…</Notice>}
           </section>

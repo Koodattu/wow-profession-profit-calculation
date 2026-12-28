@@ -56,7 +56,7 @@ export default function MarketFilters({ params, search, onSearch, onChange, onCl
     return ["type", "searchMode", "usage", "availability", "rank", "traded"].includes(key) ? displayValue(value) : value;
   }
 
-  return <section className="panel scroll-area shrink-0 lg:w-60 lg:flex-none" aria-label="Market filters">
+  return <section className="panel scroll-area shrink-0 lg:max-h-full lg:w-60 lg:flex-none lg:self-start" aria-label="Market filters">
     <div className="panel-head sticky top-0 z-1">
       <h2 className="mr-auto">Filters</h2>
       {active.length > 0 && <button type="button" onClick={onClear} className="min-h-7 text-xs text-accent hover:underline pointer-coarse:min-h-11">Clear filters</button>}

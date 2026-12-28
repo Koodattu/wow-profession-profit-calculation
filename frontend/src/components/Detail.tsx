@@ -8,9 +8,9 @@ import ItemIcon from "./ItemIcon";
 
 /**
  * The frame every item and recipe page shares: a card with the name, the figures and the buttons on the left,
- * the charts in the middle and what surrounds the item on the right.
+ * the charts in the middle and lists on the right.
  */
-export function DetailPage({ name, icon, quality, fallback, back, meta, card, wowhead, actions, listings, aside, children }: {
+export function DetailPage({ name, icon, quality, fallback, back, meta, card, wowhead, actions, left, side, children }: {
   name: string;
   icon?: string | null;
   quality?: number | null;
@@ -19,16 +19,16 @@ export function DetailPage({ name, icon, quality, fallback, back, meta, card, wo
   meta?: string[];
   /** What the card says between the name and the buttons. */
   card?: ReactNode;
-  wowhead: readonly [WowheadType, number];
+  wowhead: readonly [WowheadType, number] | null;
   actions?: ReactNode;
-  /** Takes the column beside the card, with its filters under the card. */
-  listings?: ReactNode;
-  aside?: ReactNode;
+  /** Under the card. */
+  left?: ReactNode;
+  side?: ReactNode;
   children: ReactNode;
 }) {
-  return <div className={`detail ${listings ? "detail-listings" : ""}`}>
+  return <div className="detail">
     <div>
-      <section className="panel detail-card grid gap-3 p-3" aria-labelledby="detail-name">
+      <section className="panel grid gap-3 p-3" aria-labelledby="detail-name">
         <div className="flex min-w-0 items-center gap-3">
           <ItemIcon icon={icon} quality={quality} size={40} fallback={fallback} />
           <div className="min-w-0">
@@ -42,12 +42,12 @@ export function DetailPage({ name, icon, quality, fallback, back, meta, card, wo
         {card}
         <div className="flex gap-2 *:flex-1 *:justify-center">
           {actions}
-          <a className="button" href={wowheadUrl(...wowhead)} data-wowhead={wowheadTooltip(...wowhead)} target="_blank" rel="noopener noreferrer">Wowhead</a>
+          {wowhead && <a className="button" href={wowheadUrl(...wowhead)} data-wowhead={wowheadTooltip(...wowhead)} target="_blank" rel="noopener noreferrer">Wowhead</a>}
         </div>
       </section>
-      {listings}
+      {left}
     </div>
     <div className="detail-main">{children}</div>
-    {aside && <aside>{aside}</aside>}
+    {side && <div className="detail-side">{side}</div>}
   </div>;
 }

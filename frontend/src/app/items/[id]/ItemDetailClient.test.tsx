@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Item } from "@/lib/api";
 
@@ -18,8 +18,10 @@ import ItemDetailClient from "./ItemDetailClient";
 import ItemDetailPage from "./page";
 
 const item: Item = { id: 271434, name: "Venom Rite Mantle", itemQuality: 4, qualityRank: null, isReagent: false, isCraftedOutput: false, marketType: "realm", itemClass: "Armor", itemSubclass: "Cloth", inventoryType: "Shoulder" };
+const insights = { stats: null, sales: null, reversion: null, vendorSell: null, vendorBuy: null, ranks: [], craftedBy: [], usedIn: [] };
 beforeEach(() => {
-  state.history.mockReset();
+  state.history.mockReset().mockReturnValue({ status: "ready", connectedRealmId: 1, prices: [] });
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => Response.json(new URL(input).pathname.endsWith("/insights") ? insights : item)));
   window.history.replaceState(null, "", "/items/271434");
   const pushState = window.history.pushState.bind(window.history);
   vi.spyOn(window.history, "pushState").mockImplementation((...args) => { pushState(...args); window.dispatchEvent(new PopStateEvent("popstate")); });
@@ -32,30 +34,22 @@ test.each([
   ["/items?q=herb&page=2", "Market"],
   ["/flipping?minSpread=50", "Flips"],
 ])("item inspection returns to its originating view: %s", async (from, label) => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json(item)));
   render(await ItemDetailPage({ params: Promise.resolve({ id: String(item.id) }), searchParams: Promise.resolve({ from }) }));
   expect(screen.getByRole("link", { name: `← ${label}` })).toHaveAttribute("href", from);
 });
 
 test.each(["https://other.test", "//other.test", "/recipes/101/../../other", "/craft-plan?from=other"])("unsafe or unsupported item return context falls back to Market: %s", async (from) => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json(item)));
   render(await ItemDetailPage({ params: Promise.resolve({ id: String(item.id) }), searchParams: Promise.resolve({ from }) }));
   expect(screen.getByRole("link", { name: "← Market" })).toHaveAttribute("href", "/items");
 });
 
-test("loads history only when requested and offers daily figures for items professions do not use", () => {
-  state.history.mockReturnValue({ status: "ready", connectedRealmId: 1, prices: [] });
+test("shows listings and history together, with daily figures for items professions do not use", () => {
   render(<ItemDetailClient item={item} />);
-  expect(state.history).not.toHaveBeenCalled();
   expect(screen.getByText("Current gear offers")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Price history" }));
-  expect(state.history).toHaveBeenCalled();
   expect(screen.getByRole("heading", { name: "Price history · EU realms" })).toBeVisible();
   expect(within(screen.getByRole("group", { name: "History range" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["6m", "1y", "All"]);
   expect(screen.getByText(/Daily prices show up here after two days/)).toBeVisible();
-  expect(screen.getByText("Current gear offers")).not.toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Buyout listings" }));
-  expect(screen.getByText("Current gear offers")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Crafting" })).toBeNull();
 });
 
 test("keeps a commodity's latest price visible even with only one observation", () => {
@@ -73,4 +67,19 @@ test("does not mislabel a loading history request as missing data", () => {
   render(<ItemDetailClient item={{ ...item, marketType: "commodity" }} />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading price history");
   expect(screen.queryByText("No price history to chart yet")).toBeNull();
+});
+
+test("a recipe that makes something else is linked instead of priced", async () => {
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname.endsWith("/insights")) return Response.json({ ...insights, craftedBy: [{ recipeId: 7, recipeName: "Prospecting", professionName: "Jewelcrafting", outputItemId: null, itemQuality: 1 }] });
+    if (pathname.endsWith("/history")) return Response.json({ recipeId: 7, range: "30d", scenarios: [] });
+    return Response.json({ recipeId: 7, recipeName: "Prospecting", professionId: 5, professionName: "Jewelcrafting", qualityTierType: "none",
+      scenarios: [{ scenarioKey: "x", reagentRank: 1, outputRank: 1, cost: { totalCost: 100, reagents: [] }, outputItemId: 999, outputItemName: "Other gem", outputItemQuality: 1, outputQuantity: 1, outputUnitPrice: 1, outputTotalPrice: 1, profit: 1 }] });
+  });
+  render(<ItemDetailClient item={{ ...item, marketType: "commodity", isCraftedOutput: true }} />);
+  expect(await screen.findByRole("heading", { name: "Crafted by" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Prospecting" })).toHaveAttribute("href", "/recipes/7");
+  expect(screen.queryByRole("heading", { name: "Crafting" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Material prices" })).toBeNull();
 });

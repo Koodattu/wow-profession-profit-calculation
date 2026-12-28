@@ -23,13 +23,13 @@ const httpAdapter: RecipeValuationAdapter = {
 };
 
 export function useRecipeValuation(
-  recipeId: number,
+  recipeId: number | null,
   range: HistoryRange,
   adapter: RecipeValuationAdapter = httpAdapter,
 ) {
   const realm = useSelectedRealm();
   const connectedRealmId = realm.status === "ready" ? realm.selectedId : null;
-  const valuationKey = connectedRealmId === null ? null : `${recipeId}:${connectedRealmId}`;
+  const valuationKey = connectedRealmId === null || recipeId === null ? null : `${recipeId}:${connectedRealmId}`;
   const historyKey = valuationKey === null ? null : `${valuationKey}:${range}`;
   const [valuation, setValuation] = useState<{ key: string; data: RecipeProfitResult } | null>(null);
   const [history, setHistory] = useState<{ key: string; data: Record<string, RecipeHistoryPoint[]> } | null>(null);
@@ -49,7 +49,7 @@ export function useRecipeValuation(
   const controls = { retry, retryHistory, historyFailed: historyKey !== null && failedHistoryKey === historyKey };
 
   useEffect(() => {
-    if (valuationKey === null || connectedRealmId === null) return;
+    if (valuationKey === null || connectedRealmId === null || recipeId === null) return;
     let active = true;
     void adapter
       .loadValuation(recipeId, connectedRealmId)
@@ -65,7 +65,7 @@ export function useRecipeValuation(
   }, [adapter, attempt, connectedRealmId, recipeId, valuationKey]);
 
   useEffect(() => {
-    if (historyKey === null || connectedRealmId === null) return;
+    if (historyKey === null || connectedRealmId === null || recipeId === null) return;
     let active = true;
     void adapter
       .loadHistory(recipeId, range, connectedRealmId)
@@ -80,6 +80,7 @@ export function useRecipeValuation(
     };
   }, [adapter, connectedRealmId, historyAttempt, historyKey, range, recipeId]);
 
+  if (recipeId === null) return { ...controls, status: "none", recipe: null, history: {}, historyLoading: false } as const;
   if (realm.status !== "ready") return { ...controls, status: realm.status, recipe: null, history: {}, historyLoading: false } as const;
   if (failure?.key === valuationKey && failure.notFound) {
     return { ...controls, status: "not-found", recipe: null, history: {}, historyLoading: false } as const;

@@ -211,6 +211,7 @@ export interface CraftOpportunity {
   usualProfit: number | null;
   dependable: number;
   soldPerDay: number | null;
+  listed?: number | null;
   potential: number | null;
 }
 
@@ -218,6 +219,7 @@ export interface RecipeLink {
   recipeId: number;
   recipeName: string;
   professionName: string;
+  outputItemId: number | null;
   itemQuality: number | null;
   icon: string | null;
 }
@@ -348,6 +350,8 @@ export interface ItemWithPrice {
   latestPrice: MarketPrice | null;
   regionLatestPrice: MarketPrice | null;
   realmLatestPrice: MarketPrice | null;
+  /** What a vendor pays for one. */
+  vendorSell?: number | null;
   itemClass?: string | null;
   itemSubclass?: string | null;
   inventoryType?: string | null;

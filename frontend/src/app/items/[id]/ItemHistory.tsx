@@ -24,7 +24,10 @@ const measures = {
 type Measure = keyof typeof measures;
 const DAILY_RANGES = HISTORY_RANGES.filter(({ value }) => isDailyHistoryRange(value));
 
-export default function ItemHistory({ item }: { item: Item }) {
+/** The item's price over time, and for one that can be crafted what its materials cost at the time. */
+export default function ItemHistory({ item, costs, costsFailed = false, onRetryCosts }: {
+  item: Item; costs?: Array<{ time: string; cost: number }>; costsFailed?: boolean; onRetryCosts?(): void;
+}) {
   const realmHistory = item.marketType === "realm";
   const { range: requestedRange, setRange } = useHistoryRange(realmHistory);
   /** Only a daily lowest price and supply are kept, over all realms. */
@@ -47,7 +50,9 @@ export default function ItemHistory({ item }: { item: Item }) {
   const firstValue = first?.[selectedMeasure.key] ?? null;
   const change = prices.length > 1 && latestValue !== null && firstValue !== null ? latestValue - firstValue : null;
   const percent = change !== null && firstValue !== null && firstValue > 0 ? change / firstValue * 100 : null;
-  const chartData = prices.map((point) => ({ time: point.time, min_price: point.min_price,
+  const costAt = new Map(costs?.map(({ time, cost }) => [new Date(time).getTime(), cost]));
+  const withCosts = !compare && prices.some(({ time }) => costAt.has(new Date(time).getTime()));
+  const chartData = prices.map((point) => ({ time: point.time, cost: costAt.get(new Date(point.time).getTime()) ?? null, min_price: point.min_price,
     avg_price: point.avg_price, median_price: point.median_price, quantity: point.total_quantity,
     value: point.min_price === null || point.total_quantity === null ? null : point.min_price * point.total_quantity }));
   const selectedSeries = compare ? [measures.lowest, measures.average, ...(!daily && prices.some((point) => point.median_price !== null) ? [measures.median] : [])] : [selectedMeasure];
@@ -58,7 +63,7 @@ export default function ItemHistory({ item }: { item: Item }) {
   }
 
   const chart = compare ? "Listing prices" : selectedMeasure.label;
-  return <section className="panel flex flex-col" aria-label="Price history">
+  return <section className="panel detail-chart" aria-label="Price history">
     <div className="panel-head">
       <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${dailyOnly && !FOREVER ? " The usual lowest price across all realms." : ""}${realmHistory ? " All versions of the item are combined." : ""}`}>Price history</Hint> · {scope}</h2>
       {latest && !dailyOnly && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
@@ -76,6 +81,10 @@ export default function ItemHistory({ item }: { item: Item }) {
           <p className="text-negative">History did not refresh. Showing previously loaded history.</p>
           <button type="button" className="button" onClick={detail.retry}>Retry history</button>
         </div>}
+        {costsFailed && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
+          <p className="text-negative">The cost of materials did not load.</p>
+          <button type="button" className="button" onClick={onRetryCosts}>Retry costs</button>
+        </div>}
         {latest && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]" role="region" aria-label="History summary">
           <Figure label={currentOnly ? "Now" : daily ? "Last day" : "Latest"}>{latestValue === null ? "No listings" : formatPrice(latestValue)}</Figure>
           {change !== null && firstValue !== null && <>
@@ -87,9 +96,10 @@ export default function ItemHistory({ item }: { item: Item }) {
         {prices.length > 1 && !currentOnly ? measure === "median" && !compare && prices.every((point) => point.median_price === null)
           ? <p className={styles.empty}>There are no median prices for this range. Pick another measure.</p>
           : <HistoryLineChart key={`${range}:${measure}`} range={range} data={chartData} formatValue={formatPrice} title={chart} pinSpikes series={[...selectedSeries,
+              ...(withCosts ? [{ key: "cost", label: "Materials for one", color: "var(--chart-secondary)", dash: "5 4" }] : []),
               { key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--muted)", type: "supply" },
               { key: "value", label: "Listed value", color: "var(--muted)", type: "tip", formatValue: (value) => `${compactGold(value)}g` }]} />
-          : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
+          : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. Current listings are on this page." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
       </div>}
   </section>;
 }

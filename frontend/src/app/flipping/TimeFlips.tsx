@@ -62,7 +62,7 @@ function WeekFlips({ sell, head, from }: { sell: SellWindow; head: ReactNode; fr
           <table className="grid-table sticky-head min-w-[1100px]">
             <thead><tr>
               <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
-              <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+              <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
               {header("Buy now at", "buyPrice", "The price that covers the cheapest tenth of the supply.")}
               {header("Sell around", "sellAt", "When the price should be highest. Server time.", "asc")}
               {header("Sell at", "sellPrice", "Expected lowest price then, going by how far the item is from its usual price and how the market moves through the week.")}
@@ -120,7 +120,7 @@ function DailyFlips({ head, from }: { head: ReactNode; from: string }) {
         <table className="grid-table sticky-head min-w-[1100px]">
           <thead><tr>
             <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
-            <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+            <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
             {header("Buy around", "buyHour", "Server time.", "asc")}
             {header("Buy at", "buyPrice", "Usual lowest price at that hour in the last week.")}
             {header("Sell around", "sellHour", "Server time.", "asc")}

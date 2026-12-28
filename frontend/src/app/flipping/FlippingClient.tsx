@@ -78,7 +78,7 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
           <table className="grid-table sticky-head min-w-[1000px]">
             <thead><tr>
               <th scope="col" className="w-8 px-1"><span className="sr-only">Watch</span></th>
-              <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+              <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
               {dips ? <>
                 {header("Buy at", "buyPrice", "The price that covers the cheapest tenth of the supply.")}
                 {header("Sell at", "sellPrice", "The lower of its 14-day and 30-day usual prices.")}
@@ -158,7 +158,7 @@ function RealmFlips({ head, from }: { head: ReactNode; from: string }) {
       : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label="Price gaps between realms" tabIndex={0}>
         <table className="grid-table sticky-head min-w-[1000px]">
           <thead><tr>
-            <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+            <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
             {header("Item level", "itemLevel")}
             <th scope="col">Buy on</th>{header("Buy at", "buyPrice")}
             <th scope="col">Sell on</th>{header("Sell at", "sellPrice", "What sellers on a quarter of the realms ask or less, or the cheapest listing where you sell, whichever is lower.")}

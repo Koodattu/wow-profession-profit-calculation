@@ -17,7 +17,7 @@ import { sortRows, type SortState } from "@/components/SortHeader";
 import Sparkline, { hasShape } from "@/components/Sparkline";
 import { useProfessionValuation } from "@/features/profession-valuation";
 import { netProfit, type ProfessionDetail, type ProfessionRecipeCost, type RankScenario } from "@/lib/api";
-import { BASE_PATH, FOREVER } from "@/lib/game";
+import { BASE_PATH, FOREVER, recipeWowhead } from "@/lib/game";
 import { professionIcon } from "@/lib/game-icons";
 import { getItemQualityClass } from "@/lib/item-quality";
 import { NORMAL_SCENARIOS, projectRecipeSummary } from "@/lib/recipe-scenario-projection";
@@ -161,7 +161,7 @@ function RecipeRow({ recipe, href, fallbackIcon, demand, columnCount }: { recipe
   const quantity = product?.outputQuantity ?? 1;
   const name = <th scope="row" className="sticky left-0 z-1 max-w-72 bg-card max-sm:max-w-44">
     <span className="flex items-center gap-2"><ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} fallback={fallbackIcon} />
-      <WowheadLink href={href} {...(FOREVER && product?.outputItemId ? { type: "item", id: product.outputItemId } : { type: "spell", id: recipe.recipeId })} className={`row-link min-w-0 ${getItemQualityClass(product?.outputItemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
+      <WowheadLink href={href} about={recipeWowhead(recipe.recipeId, product?.outputItemId)} className={`row-link min-w-0 ${getItemQualityClass(product?.outputItemQuality)}`}><ItemName>{recipe.recipeName}</ItemName></WowheadLink>
       {quantity > 1 && <span className="text-xs text-muted">×{quantity}</span>}</span>
   </th>;
   if (projection.kind === "salvage") return <tr>{name}<td colSpan={columnCount - 1} className="border-l border-border/60">

@@ -20,7 +20,7 @@ const PERIODS: Record<HistoryRange, string> = { "24h": "Last 24 hours", "7d": "L
 /** How each material's price moved over the range of the chart above, to see which one drives the cost. */
 export default function MaterialPrices({ reagents, range, realmId, itemLinkQuery }: { reagents: ReagentCost[]; range: HistoryRange; realmId: number | null; itemLinkQuery: string }) {
   return <Panel title="Material prices" actions={<span className="text-xs text-muted">{PERIODS[range]}</span>}>
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-4 p-3">
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-4 p-3">
       {reagents.map((reagent) => <Material key={reagent.slotIndex} reagent={reagent} range={range} realmId={realmId} itemLinkQuery={itemLinkQuery} />)}
     </ul>
   </Panel>;
@@ -32,9 +32,9 @@ function Material({ reagent, range, realmId, itemLinkQuery }: { reagent: Reagent
   const prices = loading || failed || !data ? [] : data.toSorted((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()).map((point) => point.min_price);
   const known = prices.filter((price) => price !== null);
   const usual = hasShape(prices) ? usualRange(prices) : null;
-  return <li className="link-row -m-1.5 min-w-0 rounded p-1.5">
+  return <li className="link-row -m-1.5 min-w-0 max-w-2xl rounded p-1.5">
     <div className="flex items-center gap-2 text-[13px]"><ItemIcon icon={reagent.icon} quality={reagent.itemQuality} size={20} />
-      <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} type="item" id={reagent.itemId} className={`row-link min-w-0 ${getItemQualityClass(reagent.itemQuality)}`}><ItemName>{reagent.itemName}</ItemName></WowheadLink><Rank value={reagent.qualityRank} /></div>
+      <WowheadLink href={`/items/${reagent.itemId}?${itemLinkQuery}`} about={["item", reagent.itemId]} className={`row-link min-w-0 ${getItemQualityClass(reagent.itemQuality)}`}><ItemName>{reagent.itemName}</ItemName></WowheadLink><Rank value={reagent.qualityRank} /></div>
     <p className="mt-1 flex items-baseline gap-2"><strong className="font-semibold"><Money value={reagent.unitPrice} /></strong>
       <span className="text-xs text-muted">{reagent.fromVendor ? "Vendor" : known.length > 1 && changeText(known.at(-1)! / known[0] - 1)}</span></p>
     {!reagent.fromVendor && (usual

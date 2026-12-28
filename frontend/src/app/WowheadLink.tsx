@@ -6,10 +6,8 @@ import { wowheadTooltip, type WowheadType } from "@/lib/game";
 interface WowheadLinkProps {
   /** Internal app route, e.g. /items/123 */
   href: string;
-  /** Wowhead entity type */
-  type: WowheadType;
-  /** Blizzard API ID for the entity */
-  id: number;
+  /** What the tooltip is about. Without it there is no tooltip. */
+  about: readonly [WowheadType, number] | null;
   /** Link display text */
   children: React.ReactNode;
   className?: string;
@@ -21,9 +19,9 @@ interface WowheadLinkProps {
  * The Wowhead script detects data-wowhead lazily on first hover,
  * so no per-component refreshLinks call is needed.
  */
-export default function WowheadLink({ href, type, id, children, className }: WowheadLinkProps) {
+export default function WowheadLink({ href, about, children, className }: WowheadLinkProps) {
   return (
-    <Link href={href} data-wowhead={wowheadTooltip(type, id)} data-tooltip-mode="cursor" className={className}>
+    <Link href={href} data-wowhead={about ? wowheadTooltip(...about) : undefined} data-tooltip-mode="cursor" className={className}>
       {children}
     </Link>
   );

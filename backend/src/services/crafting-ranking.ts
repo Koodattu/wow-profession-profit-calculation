@@ -27,6 +27,8 @@ export interface CraftOpportunity {
   /** The lower of the two profits, so one odd listing does not lead the ranking. */
   dependable: number;
   soldPerDay: number | null;
+  /** Units a crafter would compete with. */
+  listed: number | null;
   /** Net profit per day from supplying a small share of what the market moves. */
   potential: number | null;
 }
@@ -38,13 +40,14 @@ function evaluate(recipe: RecipeValuation, scenario: RecipeScenario, analytics: 
   const cost = scenario.cost.totalCost;
   const usualProfit = stats?.typical ? Math.floor(stats.typical * scenario.outputQuantity * (1 - AUCTION_CUT)) - cost : null;
   // Retail counts gear over all realms, but a crafter sells on one.
-  const soldPerDay = stats?.market === "commodity" || game.id === "forever" ? stats?.movedPerDay ?? null : null;
+  const local = stats?.market === "commodity" || game.id === "forever" ? stats : undefined;
+  const soldPerDay = local?.movedPerDay ?? null;
   const dependable = Math.min(netProfit, usualProfit ?? netProfit);
   return {
     recipeId: recipe.recipeId, recipeName: recipe.recipeName, professionId: recipe.professionId, professionName: recipe.professionName,
     outputItemId: scenario.outputItemId, outputQuantity: scenario.outputQuantity,
     reagentRank: scenario.reagentRank, outputRank: scenario.outputRank, hasRanks: recipe.qualityTierType !== "none",
-    cost, revenue: scenario.outputTotalPrice!, netProfit, margin: netProfit / cost, usualProfit, dependable, soldPerDay,
+    cost, revenue: scenario.outputTotalPrice!, netProfit, margin: netProfit / cost, usualProfit, dependable, soldPerDay, listed: local?.quantity ?? null,
     potential: soldPerDay === null || !stats?.steady ? null : Math.round(dependable * Math.max(0, soldPerDay * MARKET_SHARE / scenario.outputQuantity)),
   };
 }

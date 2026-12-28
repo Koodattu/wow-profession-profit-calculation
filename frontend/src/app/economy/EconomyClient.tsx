@@ -74,7 +74,7 @@ function Types({ types, category, subcategory, onSelect }: { types: MarketType[]
   const has = (key: "change7d" | "change30d" | "traded") => rows.some((type) => type[key] !== null);
   const [withWeek, withMonth, withTraded, withTrend] = [has("change7d"), has("change30d"), has("traded"), rows.some((type) => hasShape(type.spark))];
   const full = withWeek && withTraded;
-  return <div className={`fill-column min-w-0 bg-card ${full ? "lg:max-w-[48%]" : "lg:max-w-[36%]"}`}>
+  return <div className={`fill-column min-w-0 bg-card ${full ? "lg:max-w-[48%]" : "lg:max-w-[28rem]"}`}>
     <div className="scroll-area" role="region" aria-label="Types of items" tabIndex={0}>
       <table className={`grid-table sticky-head ${full ? "min-w-[620px]" : ""}`}>
         <thead><tr>

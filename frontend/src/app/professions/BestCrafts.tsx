@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Halves from "@/components/Halves";
 import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import ItemLink, { Rank } from "@/components/ItemLink";
@@ -31,8 +30,9 @@ export default function BestCrafts() {
   // Usual prices and sales take days to collect in a new game.
   const known = (key: "usualProfit" | "soldPerDay" | "potential") => rows?.some((craft) => craft[key] !== null) ?? false;
   const [withUsual, withSold, withPotential] = [known("usualProfit"), known("soldPerDay"), known("potential")];
+  const withListed = FOREVER && (rows?.some((craft) => craft.listed != null) ?? false);
   const full = withUsual || withSold || withPotential;
-  return <section className="panel fill-column">
+  return <section className={`panel fill-column ${full ? "" : "w-full max-w-6xl"}`}>
     <div className="panel-head">
       <h1 className="font-title mr-auto text-lg leading-none"><Hint title="Best crafts" tip={`Crafts that make a profit now. Steady sellers come first, ranked by what supplying 5% of daily sales would earn.${FOREVER ? "" : " Crafts that need concentration are compared on the profession pages."}`}>Best crafts</Hint></h1>
       <label className="flex items-center gap-2 text-xs text-muted">Materials
@@ -46,31 +46,33 @@ export default function BestCrafts() {
       : !rows ? <Notice>Valuing recipes…</Notice>
       : rows.length === 0 ? <Notice>No recipe makes a profit with these choices.</Notice>
       : <div className={`scroll-area ${crafts.loading ? "opacity-60" : ""}`} role="region" aria-label="Best crafts" tabIndex={0}>
-        <Halves rows={rows} narrow={!full}>{(part) => <table className={`grid-table sticky-head ${full ? "min-w-[1050px]" : ""}`}>
+        <table className={`grid-table sticky-head ${full ? "min-w-[1050px]" : ""}`}>
           <thead><tr>
-            <SortHeader label="Recipe" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+            <SortHeader label="Recipe" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
             <SortHeader label="Profession" name="profession" first="asc" numeric={false} sort={sort} onSort={setSort} />
             {!FOREVER && <th scope="col"><Hint title="Materials" tip="Rank of the materials used.">Materials</Hint></th>}
             {header("Cost", "cost", "Cheapest listings for every material of one craft.")}
             {header("Sells for", "revenue", "Lowest current listing for what one craft makes.")}
             {header("Profit", "netProfit", "After materials and the 5% auction cut. Bonus crafts and saved materials are not counted.")}
             {header("Margin", "margin", "Profit against the cost of materials.")}
+            {withListed && header("Listed", "listed", "Units already for sale that yours would compete with.")}
             {withUsual && header("Usual profit", "usualProfit", "Profit if the item sold at its usual price instead of the current one.")}
             {withSold && header("Sold a day", "soldPerDay", `${SOLD_TIP} ${FOREVER ? "Known after about a week of prices." : "Empty means the item is sold per realm, where this is not known."}`)}
             {withPotential && header("Potential a day", "potential", "Profit from supplying 5% of the units sold a day.")}
           </tr></thead>
-          <tbody>{part.map((craft) => <tr key={craft.recipeId}>
+          <tbody>{rows.map((craft) => <tr key={craft.recipeId}>
             <td className="max-w-96 min-w-64"><ItemLink item={{ ...craft.item, name: craft.recipeName, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`}>
               {craft.outputQuantity > 1 && <span className="text-xs text-muted">×{craft.outputQuantity}</span>}</ItemLink></td>
             <td><span className="flex items-center gap-2 text-muted"><ItemIcon icon={professionIcon(craft.professionName)} size={18} />{professionShortName(craft.professionName)}</span></td>
             {!FOREVER && <td>{craft.hasRanks && <Rank value={craft.reagentRank} />}</td>}
             <td className="num"><Money value={craft.cost} /></td><td className="num"><Money value={craft.revenue} /></td>
             <td className="num font-medium"><Money value={craft.netProfit} signed /></td><td className="num">{Math.round(craft.margin * 100).toLocaleString("en-GB")}%</td>
+            {withListed && <td className="num">{craft.listed?.toLocaleString("en-GB") ?? <span className="text-muted">–</span>}</td>}
             {withUsual && <td className="num"><Money value={craft.usualProfit} signed /></td>}
             {withSold && <td className="num">{craft.soldPerDay === null ? <span className="text-muted">–</span> : soldText(craft.soldPerDay)}</td>}
             {withPotential && <td className="num"><Money value={craft.potential} signed /></td>}
           </tr>)}</tbody>
-        </table>}</Halves>
+        </table>
       </div>}
   </section>;
 }

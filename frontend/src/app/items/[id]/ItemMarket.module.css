@@ -1,7 +1,6 @@
-.market :is(button, select, a, summary):focus-visible, .drawer :is(button, select, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.market button, .drawer button { cursor: pointer; }
-.market button:disabled, .drawer button:disabled { opacity: .4; cursor: not-allowed; }
-.footnote { margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.market :is(button, select, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.market button { cursor: pointer; }
+.market button:disabled { opacity: .4; cursor: not-allowed; }
 .controls { display: grid; gap: 10px; padding: 12px; }
 .controls > :global(.segmented) { display: flex; }
 .controls > :global(.segmented) button { flex: 1; }
@@ -16,62 +15,36 @@
 /* One line to a version. Without the room for it, stats go under the version and the count under the price. */
 .level { font-weight: 600; }
 .version { display: flex; width: 100%; min-width: 0; align-items: center; gap: 8px; overflow: hidden; text-align: left; }
+.chevron { flex: none; color: var(--muted); }
+[aria-expanded="true"] > .chevron { transform: rotate(90deg); }
 .narrow { display: none; }
 @container (max-width: 640px) {
-  .versions :is(td, th) { padding: 0 8px; }
+  .versions > * > tr > :is(td, th) { padding: 0 8px; }
 }
 @container (max-width: 520px) {
-  .versions .wide { display: none; }
-  .versions .narrow { display: block; font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--muted); }
-  .versions :is(td, tbody th) { height: 44px; }
+  .versions .name { width: 100%; max-width: 0; }
+  .folding .wide { display: none; }
+  .folding .narrow { display: block; font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+  .folding > * > tr > :is(td, tbody th) { height: 44px; }
 }
-.onlyVersion { padding: 0 12px 12px; }
-.onlyVersion .listings { border-top: 0; padding-top: 10px; }
-.onlyVersion .listings h3 { margin-bottom: 6px; }
+/* The auctions of the open version, set in under its row. */
+.versions .opened { background: var(--background); }
+.versions .opened > td { height: auto; padding: 0; white-space: normal; }
+.listings { padding: 8px 10px 10px 28px; box-shadow: inset 2px 0 var(--accent); font-size: 13px; }
+.listings table { width: 100%; }
+.listings table tr:hover { background: none; }
+.listings :is(th, td) { height: 26px; padding: 0 0 0 16px; border: 0; text-align: right; }
+.listings thead th { color: var(--muted); font-size: 12px; background: none; box-shadow: none; position: static; }
+.listings :is(th, td):first-child { padding-left: 0; text-align: left; }
 .empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 14px; }
 .empty h2, .empty h3 { color: var(--foreground); font-weight: 600; font-size: 18px; margin-bottom: 10px; }
 .empty p { max-width: 480px; margin: 8px auto 16px; line-height: 1.7; }
 .emptyActions { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
 .action { border: 1px solid var(--border); background: var(--card-hover); color: var(--foreground); border-radius: 7px; padding: 10px 14px; font-size: 13px; }
-.backdrop { position: fixed; inset: 0; z-index: 60; background: #0008; display: flex; justify-content: flex-end; }
-.drawer { width: min(100%, 520px); height: 100dvh; display: flex; flex-direction: column; background: var(--card); color: var(--foreground); border-left: 1px solid var(--border); box-shadow: -20px 0 60px #0005; outline: none; }
-.drawerHeader { padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); flex-shrink: 0; }
-.drawerHeader button { height: 40px; width: 40px; border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); }
-.drawerHeader button:hover { background: var(--card-hover); }
-.drawerBody { padding: 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
-.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: 8px; }
-.drawerBody h2 { font-size: 24px; font-weight: 650; letter-spacing: -.03em; }
-.drawerVersion { font-size: 15px; margin-top: 8px; }
-.drawerStats { font-size: 13px; color: var(--foreground); margin: 12px 0; }
-.wowhead { display: inline-block; font-size: 12px; color: var(--accent); padding: 6px 0; }
-.wowhead:hover { text-decoration: underline; }
-.realmChoice { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
-.realmChoice > p { font-size: 11px; color: var(--muted); margin-top: 8px; }
-.drawerPrice { display: flex; flex-direction: column; gap: 5px; padding: 16px 0; }
-.drawerPrice strong { font-size: 24px; font-weight: 600; color: var(--gold); }
-.drawerPrice small { font-size: 11px; color: var(--muted); }
-.listings { border-top: 1px solid var(--border); padding-top: 20px; }
-.listings h3 { font-weight: 600; font-size: 14px; margin-bottom: 16px; }
-.listings h3 span { color: var(--muted); margin-left: 6px; font-weight: 400; }
-.listings table { width: 100%; text-align: left; font-size: 12px; }
-.listings th { font-weight: 400; color: var(--muted); padding-bottom: 10px; }
-.listings td { padding: 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
-.listings :is(th, td):not(:first-child) { text-align: right; padding-left: 10px; white-space: nowrap; }
-.listings td strong { font-weight: 500; font-size: 14px; }
-.listings td small { display: block; color: var(--muted); font-size: 10px; margin-top: 4px; }
-.listings td small a:hover { color: var(--accent); }
-.onlyVersion .listings td { padding: 5px 0; vertical-align: baseline; }
-.onlyVersion .listings td small { display: inline; margin: 0 0 0 10px; }
-.technicalDetails { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 18px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-.technicalDetails summary { cursor: pointer; margin-bottom: 10px; padding: 5px 0; }
-.technicalDetails p { margin: 8px 0; }
 @media (max-width: 780px) {
   .mobileFilterToggle { display: block; font-size: 12px; min-height: 44px; text-align: left; color: var(--accent); }
   .filters { display: none; }
   .filters[data-open="true"] { display: grid; }
-  .drawerBody { padding: 20px; }
-  .drawerHeader { padding: 10px 20px; }
-  .drawerBody h2 { font-size: 22px; }
 }
 @media (pointer: coarse) {
   .controls > :global(.segmented) button, .filter select { min-height: 44px; }

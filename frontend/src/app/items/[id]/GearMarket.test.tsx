@@ -19,20 +19,21 @@ const variant = (key: string, level: number, myth = false): GearVariant => ({
   wowhead: { url: "https://www.wowhead.com/item=271434?bonus=12849&crafted-stats=40", tooltip: "item=271434&bonus=12849&crafted-stats=40" },
   realms: [1, 2].map((id) => ({ connectedRealmId: id, minBuyout: level * id, totalQuantity: 1, numAuctions: 1, observedAt: "2026-09-14T00:00:00Z" })),
 });
-const listings = (id: string): GearListingsResponse => ({ listings: [{ id, buyout: 101, quantity: 3, bid: null, timeLeft: "LONG" }], total: 1, totalPages: 1, page: 1, observedAt: "2026-09-14T00:00:00Z", detailsAvailable: true });
-beforeEach(() => { state.realm = { ...state.realm, status: "ready", selectedId: 1 }; state.variants.mockReset(); state.listings.mockReset(); });
+/** One auction, told apart by its price in gold. */
+const listings = (gold: number): GearListingsResponse => ({ listings: [{ id: String(gold), buyout: gold * 10_000, quantity: 1, bid: null, timeLeft: "LONG" }], total: 1, totalPages: 1, page: 1, observedAt: "2026-09-14T00:00:00Z", detailsAvailable: true });
+beforeEach(() => { state.realm = { ...state.realm, status: "ready", selectedId: 1 }; state.variants.mockReset(); state.listings.mockReset().mockResolvedValue(listings(1)); });
 afterEach(cleanup);
 
 test("filters the same versions across the realm comparison and listings, retaining Wowhead identity", async () => {
   state.variants.mockResolvedValue({ dataVersion: { wowBuild: "12.1.0.69814" }, variants: [variant("myth", 318, true), variant("other", 282)] });
-  state.listings.mockResolvedValue(listings("9001"));
+  state.listings.mockResolvedValue(listings(91));
   render(<GearMarket item={item} />);
   fireEvent.change(await screen.findByLabelText("Upgrade track"), { target: { value: "618" } });
   expect(screen.queryByRole("button", { name: /View listings for ilvl 282/ })).toBeNull();
   expect(screen.getByRole("heading", { name: "1 version on Alpha (+1)" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /View listings for ilvl 318/ }));
-  const auction = await screen.findByText("#9001");
-  expect(auction.getAttribute("data-wowhead")).toContain("bonus=12849&crafted-stats=40");
+  expect(await screen.findByRole("row", { name: /^91g/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: "This version on Wowhead" }).getAttribute("data-wowhead")).toContain("bonus=12849&crafted-stats=40");
   expect(state.listings).toHaveBeenCalledWith(271434, 1, "myth", 1);
   const realmButton = screen.getByRole("button", { name: /Alpha/, pressed: true });
   expect(realmButton.getAttribute("title")).toBe("Alpha / Beta");
@@ -41,24 +42,26 @@ test("filters the same versions across the realm comparison and listings, retain
 test("a late response from the previous realm cannot replace the selected realm's listings", async () => {
   state.variants.mockResolvedValue({ dataVersion: { wowBuild: "12.1.0.69814" }, variants: [variant("single", 318)] });
   let finishFirst!: (value: GearListingsResponse) => void;
-  state.listings.mockImplementation((_item: number, realm: number) => realm === 1 ? new Promise<GearListingsResponse>((resolve) => { finishFirst = resolve; }) : Promise.resolve(listings("realm-two")));
+  state.listings.mockImplementation((_item: number, realm: number) => realm === 1 ? new Promise<GearListingsResponse>((resolve) => { finishFirst = resolve; }) : Promise.resolve(listings(22)));
   render(<GearMarket item={item} />);
-  fireEvent.click(await screen.findByRole("button", { name: /View listings for ilvl 318/ }));
   await waitFor(() => expect(state.listings).toHaveBeenCalledWith(271434, 1, "single", 1));
-  fireEvent.change(screen.getByLabelText("Compare this version on other realms"), { target: { value: "2" } });
-  await screen.findByText("#realm-two");
-  await act(async () => finishFirst(listings("stale-first-realm")));
-  expect(screen.queryByText("#stale-first-realm")).toBeNull();
-  expect(within(screen.getByRole("region", { name: "Buyout listings" })).getByText("#realm-two")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Realm"), { target: { value: "2" } });
+  await screen.findByRole("row", { name: /^22g/ });
+  await act(async () => finishFirst(listings(11)));
+  expect(screen.queryByRole("row", { name: /^11g/ })).toBeNull();
+  expect(within(screen.getByRole("table", { name: "Buyout listings" })).getByRole("row", { name: /^22g/ })).toBeTruthy();
   expect(state.realm.selectedId).toBe(1);
 });
 
-test("a single untracked version has no irrelevant filters and its listings open in place", async () => {
+test("a single untracked version has no irrelevant filters and its listings are open from the start", async () => {
   state.variants.mockResolvedValue({ dataVersion: { wowBuild: "12.1.0.69814" }, variants: [variant("single", 5)] });
-  state.listings.mockResolvedValue(listings("single-auction"));
+  state.listings.mockResolvedValue(listings(7));
   render(<GearMarket item={item} />);
-  fireEvent.click(await screen.findByRole("button", { name: /View listings for ilvl 5/ }));
-  await screen.findByText("#single-auction");
+  await screen.findByRole("row", { name: /^7g/ });
+  const version = screen.getByRole("button", { name: /View listings for ilvl 5/, expanded: true });
+  fireEvent.click(version);
+  expect(screen.queryByRole("row", { name: /^7g/ })).toBeNull();
+  expect(version).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByLabelText("Upgrade track")).toBeNull();
   expect(screen.queryByLabelText("Item level")).toBeNull();
 });
@@ -74,9 +77,9 @@ test("sorts by cheapest buyout by default and switches scope without changing th
   fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "level" } });
   expect(screen.getAllByRole("button", { name: /View listings for/ })[0]).toHaveAccessibleName(/ilvl 328/);
   fireEvent.click(screen.getByRole("button", { name: "All EU realms" }));
-  state.listings.mockResolvedValue(listings("cheapest-realm"));
+  state.listings.mockResolvedValue(listings(33));
   fireEvent.click(screen.getByRole("button", { name: /View listings for ilvl 279/ }));
-  await screen.findByText("#cheapest-realm");
+  await screen.findByRole("row", { name: /^33g/ });
   expect(state.listings).toHaveBeenCalledWith(item.id, 2, "cheap", 1);
   expect(state.realm.selectedId).toBe(1);
 });
@@ -118,18 +121,17 @@ test("loads more auctions when the end of the list is scrolled into view, and ca
     observe() {}
     disconnect() {}
   });
-  const part = (page: number, ...ids: string[]) => ({ ...listings("x"), listings: ids.map((id) => ({ ...listings(id).listings[0] })), total: 3, page, totalPages: 2 });
+  const part = (page: number, ...ids: number[]) => ({ ...listings(1), listings: ids.map((id) => ({ ...listings(id).listings[0] })), total: 3, page, totalPages: 2 });
   state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("many", 318)] });
-  state.listings.mockResolvedValueOnce(part(1, "1", "2")).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(part(2, "2", "3"));
+  state.listings.mockResolvedValueOnce(part(1, 1, 2)).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(part(2, 2, 3));
   render(<GearMarket item={item} />);
-  fireEvent.click(await screen.findByRole("button", { name: /View listings for ilvl 318/ }));
-  await screen.findByText("#2");
+  await screen.findByRole("row", { name: /^2g/ });
   expect(state.listings).toHaveBeenCalledTimes(1);
   act(() => reachEnd());
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-  await screen.findByText("#3");
+  await screen.findByRole("row", { name: /^3g/ });
   expect(state.listings).toHaveBeenLastCalledWith(item.id, 1, "many", 2);
-  expect(screen.getAllByText(/^#\d$/).map((link) => link.textContent)).toEqual(["#1", "#2", "#3"]);
+  expect(within(screen.getByRole("table", { name: "Buyout listings" })).getAllByRole("row").slice(1).map((row) => row.textContent)).toEqual(["1g2 to 12 h", "2g2 to 12 h", "3g2 to 12 h"]);
   expect(screen.queryByText("Loading more listings…")).toBeNull();
   vi.unstubAllGlobals();
 });
@@ -158,32 +160,31 @@ test("shows an actionable other-realm empty state and falls back to EU without a
   expect(screen.getByRole("button", { name: "All EU realms" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("closes with Escape, restores focus, and preserves filters", async () => {
-  state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("myth", 318, true), variant("other", 282)] });
-  state.listings.mockResolvedValue(listings("9001"));
+test("one version is open at a time, under its own row", async () => {
+  state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("a", 282), variant("b", 318, true)] });
+  state.listings.mockImplementation(async (_item: number, _realm: number, key: string) => listings(key === "a" ? 41 : 42));
   render(<GearMarket item={item} />);
-  fireEvent.change(await screen.findByLabelText("Upgrade track"), { target: { value: "618" } });
-  const offer = screen.getByRole("button", { name: /View listings for ilvl 318/ });
-  offer.focus();
-  fireEvent.click(offer);
-  const dialog = await screen.findByRole("dialog", { name: item.name });
-  expect(dialog).toHaveFocus();
-  fireEvent.keyDown(dialog, { key: "Escape" });
+  await screen.findByRole("button", { name: /ilvl 282/ });
+  const [first, second] = [screen.getByRole("button", { name: /ilvl 282/ }), screen.getByRole("button", { name: /ilvl 318/ })];
+  expect(state.listings).not.toHaveBeenCalled();
+  fireEvent.click(first);
+  expect(first.closest("tr")!.nextElementSibling).toContainElement(await screen.findByRole("row", { name: /^41g/ }));
+  fireEvent.click(second);
+  expect(second.closest("tr")!.nextElementSibling).toContainElement(await screen.findByRole("row", { name: /^42g/ }));
+  expect(screen.queryByRole("row", { name: /^41g/ })).toBeNull();
+  expect(first).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(offer).toHaveFocus();
-  expect(screen.getByLabelText("Upgrade track")).toHaveValue("618");
 });
 
-test("retries a failed listing request and retains stack quantity and exact tooltip identity", async () => {
+test("retries a failed listing request, and a stack shows its quantity and the price of one", async () => {
   state.variants.mockResolvedValue({ dataVersion: {}, variants: [variant("stack", 5)] });
-  state.listings.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(listings("stack-auction"));
+  const stack = listings(6);
+  stack.listings[0].quantity = 3;
+  state.listings.mockReset().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(stack);
   render(<GearMarket item={item} />);
-  fireEvent.click(await screen.findByRole("button", { name: /View listings for ilvl 5/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-  const auction = await screen.findByRole("link", { name: "View item tooltip for auction stack-auction" });
-  expect(auction).toHaveAttribute("data-wowhead", "item=271434&bonus=12849&crafted-stats=40");
-  expect(within(auction.closest("tr")!).getByText("3")).toBeTruthy();
-  expect(within(auction.closest("tr")!).getByText("34c each")).toBeTruthy();
+  const row = await screen.findByRole("row", { name: /^6g/ });
+  expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["6g", "3", "2g", "2 to 12 h"]);
 });
 
 test("an item without levels or upgrades is listed by name instead of missing gear details", async () => {

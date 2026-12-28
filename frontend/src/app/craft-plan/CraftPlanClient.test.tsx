@@ -74,8 +74,7 @@ test("combined materials preserve ranks, multiply craft counts, persist edits an
   expect(screen.getByText(money("+21g 50s"))).toBeVisible();
   const materials = within(screen.getByRole("list", { name: "Combined reagents" }));
   expect(materials.getAllByRole("listitem")).toHaveLength(2);
-  expect(materials.getByText("18")).toBeVisible();
-  expect(materials.getByText("3")).toBeVisible();
+  expect(materials.getAllByRole("listitem").map((row) => row.textContent)).toEqual([expect.stringMatching(/^18Test herb.*each/), expect.stringMatching(/^3Test herb.*each/)]);
   expect(within(screen.getByLabelText("Five potions (Pure R1) estimates")).getByRole("cell", { name: "10" })).toBeVisible();
   fireEvent.change(screen.getByRole("spinbutton", { name: "Crafts for Five potions (Pure R1)" }), { target: { value: "4" } });
   expect(screen.getByText(money("57g"))).toBeVisible();

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { fetchGearListings, fetchGearVariants, type GearListingsResponse, type GearVariant, type GearVariantsResponse, type Item } from "@/lib/api";
+import { Fragment, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { fetchGearListings, fetchGearVariants, type GearListingsResponse, type GearVariant, type Item } from "@/lib/api";
 import ItemIcon from "@/components/ItemIcon";
 import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
@@ -40,11 +40,7 @@ const shortStats = (variant: GearVariant) => statNames(variant).replace("Critica
 const upgradeName = ({ upgrade }: GearVariant) => upgrade && (upgrade.fullName ?? `${upgrade.name ?? "Upgrade"} ${upgrade.level}/${upgrade.max}`);
 const counted = (count: number, noun: string) => `${count.toLocaleString("en-GB")} ${noun}${count === 1 ? "" : "s"}`;
 
-export default function GearMarket({ item, initialScope = "realm", pet, spacious = false }: {
-  item: Item; initialScope?: "realm" | "eu"; pet?: string;
-  /** There is room to show the listings of an item with a single version without opening it. */
-  spacious?: boolean;
-}) {
+export default function GearMarket({ item, initialScope = "realm", pet }: { item: Item; initialScope?: "realm" | "eu"; pet?: string }) {
   const realmState = useSelectedRealm();
   const realmId = realmState.status === "ready" ? realmState.selectedId : null;
   const localRealm = realmState.options.find((realm) => realm.id === realmId);
@@ -54,7 +50,8 @@ export default function GearMarket({ item, initialScope = "realm", pet, spacious
   const [scope, setScope] = useState(initialScope);
   const allRealms = !FOREVER && (scope === "eu" || realmId === null);
   const [sort, setSort] = useState("price");
-  const [selection, setSelection] = useState<{ variant: GearVariant; realmId: number } | null>(null);
+  /** The version whose listings are open. An item with a single version starts with it open. */
+  const [opened, setOpened] = useState<string | null>();
 
   const variants = data?.variants ?? [];
   const plain = (variant: GearVariant) => !isGear(item) && !variant.stats.length && !variant.upgrade && !variant.tags.length;
@@ -86,15 +83,19 @@ export default function GearMarket({ item, initialScope = "realm", pet, spacious
   const filterCount = Object.values(filters).filter(Boolean).length;
   const changeFilter = (key: keyof typeof filters, value: string) => setFilters({ ...filters, [key]: value });
 
-  if (failed) return <div className={`panel detail-offers ${styles.empty}`} role="alert"><h2>Couldn’t load listings</h2><p>Please try again.</p><button className={styles.action} onClick={retry}>Try again</button></div>;
-  if (!data || loading) return <div className={`panel detail-offers ${styles.empty}`} role="status">Loading current offers…</div>;
-  if (!variants.length) return <div className={`panel detail-offers ${styles.empty}`}><h2>No buyout listings right now</h2><p>This item isn’t listed in the latest auction house prices. Check back after the next hourly refresh.</p></div>;
+  if (failed) return <div className={`panel detail-offers detail-offers-slim ${styles.empty}`} role="alert"><h2>Couldn’t load listings</h2><p>Please try again.</p><button className={styles.action} onClick={retry}>Try again</button></div>;
+  if (!data || loading) return <div className={`panel detail-offers detail-offers-slim ${styles.empty}`} role="status">Loading current offers…</div>;
+  if (!variants.length) return <div className={`panel detail-offers detail-offers-slim ${styles.empty}`}><h2>No buyout listings right now</h2><p>This item isn’t listed in the latest auction house prices. Check back after the next hourly refresh.</p></div>;
 
   const withStats = !FOREVER && offers.some(({ variant }) => statNames(variant));
   const withSales = FOREVER && offers.some(({ variant }) => variant.sales?.price != null || variant.sales?.sellRate != null);
+  const openKey = opened === undefined && variants.length === 1 ? variants[0].key : opened;
   // A level that every version shares is said once, above the list.
   const withLevels = hasLevels && offers.some(({ variant }) => !plain(variant));
+  // Nothing but a name, a price and a count: that fits one line in a slim column.
+  const slim = FOREVER && !withSales && !withLevels;
   const sharedLevel = !withLevels && !plain(variants[0]) ? variants[0].itemLevel : null;
+  const columnCount = 3 + Number(withLevels) + Number(withStats) + 2 * Number(withSales) + Number(!FOREVER);
   return <section className={`detail-market ${styles.market}`} aria-label="Item versions and listings">
     {(!FOREVER || hasFilters) && <div className={`panel detail-filters ${styles.controls}`}>
       {!FOREVER && <>
@@ -122,17 +123,17 @@ export default function GearMarket({ item, initialScope = "realm", pet, spacious
         </div>
       </>}
     </div>}
-    <div className="detail-offers">
+    <div className={`detail-offers ${slim ? "detail-offers-slim" : ""}`}>
       <div className="panel detail-list">
         <div className="panel-head">
           <h2 aria-live="polite">{counted(offers.length, "version")}{!FOREVER && <>{" "}<span className="text-muted">{allRealms ? "across EU realms" : `on ${localRealm?.label}`}</span></>}</h2>
           <span className="text-xs text-muted">{counted(listingCount, "listing")}</span>
           {sharedLevel !== null && <span className="text-xs text-muted">Item level {sharedLevel}</span>}
-          {variants.length > 1 && <label className="ml-auto flex items-center gap-2 text-xs text-muted">Sort by<select className="control h-7 px-2 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option>{(withLevels || pet) && <option value="level">{pet ? "Highest level" : "Highest item level"}</option>}<option value="listings">Most listings</option></select></label>}
+          {variants.length > 1 && <label className="ml-auto flex items-center gap-2 text-xs text-muted"><span className={slim ? "sr-only" : undefined}>Sort by</span><select className="control h-7 px-2 text-xs" value={sort} onChange={(event) => setSort(event.target.value)}><option value="price">Lowest price</option>{(withLevels || pet) && <option value="level">{pet ? "Highest level" : "Highest item level"}</option>}<option value="listings">Most listings</option></select></label>}
         </div>
         {offers.length === 0 ? <div className={styles.empty}><h3>No matching offers{!allRealms && !FOREVER && ` on ${localRealm?.label}`}</h3><p>{matchingRealms > 0 && !FOREVER ? `Matching versions are available on ${matchingRealms} other realm groups.` : "Try a different item level, upgrade track, or stat combination."}</p><div className={styles.emptyActions}>{!allRealms && !FOREVER && <button className={styles.action} onClick={() => setScope("eu")}>Search all EU realms</button>}{filterCount > 0 && <button className={styles.textButton} onClick={() => setFilters(emptyFilters)}>Reset filters</button>}</div></div>
           : <div key={listKey} className="scroll-area" role="region" aria-label="Versions" tabIndex={0}>
-            <table className={`grid-table sticky-head ${styles.versions}`}>
+            <table className={`grid-table sticky-head ${styles.versions} ${slim ? "" : styles.folding}`}>
               <thead><tr>
                 {withLevels && <th scope="col" className="num">ilvl</th>}
                 <th scope="col">Version</th>
@@ -146,10 +147,12 @@ export default function GearMarket({ item, initialScope = "realm", pet, spacious
                 const realm = realmState.options.find((option) => option.id === cheapest.connectedRealmId);
                 const realmLabel = realm?.label ?? `Realm ${cheapest.connectedRealmId}`;
                 const label = plain(variant) ? variant.pet ? `${variant.pet.name}, level ${variant.pet.level}` : item.name : FOREVER ? fullName(item, variant) : `${versionName(variant)}, ${statNames(variant) || "no secondary stats"}`;
-                return <tr key={variant.key}>
+                const open = variant.key === openKey;
+                return <Fragment key={variant.key}><tr className={open ? "bg-card-hover" : undefined}>
                   {withLevels && <td className={`num ${styles.level}`}>{variant.itemLevel ?? "–"}</td>}
-                  <th scope="row" className={withStats ? undefined : "fill"}>
-                    <button className={`row-link ${styles.version}`} aria-label={`View listings for ${label}, from ${formatPrice(cheapest.minBuyout)}`} onClick={() => setSelection({ variant, realmId: cheapest.connectedRealmId })}><VersionText item={item} variant={variant} plain={plain(variant)} /></button>
+                  <th scope="row" className={styles.name}>
+                    <button className={`row-link ${styles.version}`} aria-label={`View listings for ${label}, from ${formatPrice(cheapest.minBuyout)}`} aria-expanded={open} onClick={() => setOpened(open ? null : variant.key)}>
+                      <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true" className={styles.chevron}><path d="m4 2 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg><VersionText item={item} variant={variant} plain={plain(variant)} /></button>
                     {withStats && <span className={styles.narrow}>{shortStats(variant) || "–"}</span>}
                   </th>
                   {withStats && <td className={styles.wide}>{shortStats(variant) || "–"}</td>}
@@ -157,16 +160,15 @@ export default function GearMarket({ item, initialScope = "realm", pet, spacious
                   {withSales && <><td className="num"><Money value={variant.sales?.price} /></td><td className="num">{variant.sales?.sellRate == null ? "–" : sellRateText(variant.sales.sellRate)}</td></>}
                   {!FOREVER && <td className={allRealms ? styles.wide : `num text-muted ${styles.wide}`} title={allRealms ? realm?.fullLabel : undefined}>{allRealms ? realmLabel : variant.realms.length}</td>}
                   <td className={`num text-muted ${styles.wide}`}>{listings.toLocaleString("en-GB")}</td>
-                </tr>;
+                </tr>
+                {open && <tr className={styles.opened}><td colSpan={columnCount}>
+                  <VersionListings key={cheapest.connectedRealmId} item={item} variant={variant} plain={plain(variant)} initialRealmId={cheapest.connectedRealmId} realms={realmState.options} />
+                </td></tr>}</Fragment>;
               })}</tbody>
             </table>
           </div>}
       </div>
-      {spacious && variants.length === 1 && offers.length === 1 && <div className={`panel scroll-area ${styles.onlyVersion}`}>
-        <BuyoutListings key={offers[0].cheapest.connectedRealmId} item={item} variant={offers[0].variant} realmId={offers[0].cheapest.connectedRealmId} />
-      </div>}
     </div>
-    {selection && <OfferDetails key={`${selection.variant.key}:${selection.realmId}`} item={item} plain={plain(selection.variant)} variant={selection.variant} initialRealmId={selection.realmId} realms={realmState.options} dataVersion={data.dataVersion} onClose={() => setSelection(null)} />}
   </section>;
 }
 
@@ -200,16 +202,35 @@ function MoreListings({ onReached }: { onReached: () => void }) {
   return <p ref={element} role="status" className="py-3 text-center text-xs text-muted">Loading more listings…</p>;
 }
 
+const TIME_LEFT: Record<string, string> = { SHORT: "< 30 min", MEDIUM: "30 min to 2 h", LONG: "2 to 12 h", VERY_LONG: "> 12 h" };
+
+/** What opens under a version: its auctions, on retail for any realm that sells it. */
+function VersionListings({ item, variant, plain, initialRealmId, realms }: { item: Item; variant: GearVariant; plain: boolean; initialRealmId: number; realms: RealmOption[] }) {
+  const [realmId, setRealmId] = useState(initialRealmId);
+  const quotes = variant.realms.toSorted((a, b) => a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
+  return <div className={styles.listings}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {quotes.length > 1 && <label className="flex min-w-0 items-center gap-2 text-xs text-muted">Realm
+        <select className="control h-7 px-2 text-xs" value={realmId} onChange={(event) => setRealmId(Number(event.target.value))}>{quotes.map((quote) =>
+          <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{realms.find((realm) => realm.id === quote.connectedRealmId)?.label ?? `Realm ${quote.connectedRealmId}`}: {formatPrice(quote.minBuyout)}</option>)}</select>
+      </label>}
+      {variant.detailsIncomplete && !plain && <span className="text-xs text-muted">Some stats are unknown.</span>}
+      <a className="ml-auto inline-flex min-h-7 items-center text-xs text-accent hover:underline pointer-coarse:min-h-11" href={variant.wowhead.url} data-wowhead={variant.wowhead.tooltip} target="_blank" rel="noopener noreferrer">This version on Wowhead</a>
+    </div>
+    <Auctions key={realmId} item={item} variant={variant} realmId={realmId} />
+  </div>;
+}
+
 /** Every auction of one version on one realm. */
-function BuyoutListings({ item, variant, realmId }: { item: Item; variant: GearVariant; realmId: number }) {
+function Auctions({ item, variant, realmId }: { item: Item; variant: GearVariant; realmId: number }) {
   const [pages, setPages] = useState<GearListingsResponse[]>([]);
   const [wanted, setWanted] = useState(1);
   const [failed, setFailed] = useState(false);
-  const quote = variant.realms.find((quote) => quote.connectedRealmId === realmId)!;
   const loaded = pages.length;
   const data = pages.at(-1);
   // Listings can move between pages when prices refresh while the list is open.
   const listings = [...new Map(pages.flatMap((page) => page.listings).map((listing) => [listing.id, listing])).values()];
+  const stacks = listings.some((listing) => listing.quantity > 1);
 
   useEffect(() => {
     if (failed || loaded >= wanted) return;
@@ -219,63 +240,20 @@ function BuyoutListings({ item, variant, realmId }: { item: Item; variant: GearV
     return () => { active = false; };
   }, [item.id, realmId, variant.key, loaded, wanted, failed]);
 
-  const failure = failed && <div role="alert" className={styles.empty}><p>Couldn’t load these listings.</p><button className={styles.action} onClick={() => setFailed(false)}>Try again</button></div>;
-  return <section aria-label="Buyout listings" className={styles.listings}>
-    <h3>Buyout listings <span>{data?.total ?? quote.numAuctions}</span></h3>
-    {!data ? failure || <p className={styles.empty} role="status">Loading listings…</p>
-      : !data.detailsAvailable ? <p className={styles.empty}>Listing details will appear after the next hourly refresh.</p>
-      : listings.length === 0 ? <p className={styles.empty}>These listings are no longer in the latest snapshot. Reopen the item page for current offers.</p>
-      : <><table><thead><tr><th>Buyout total</th><th>Quantity</th><th>Time left</th></tr></thead><tbody>{listings.map((listing) => <tr key={listing.id}>
-        <td><strong>{formatPrice(listing.buyout)}</strong>{listing.quantity > 1 && <small>{formatPrice(Math.round(listing.buyout / listing.quantity))} each</small>}<small><a href={variant.wowhead.url} data-wowhead={variant.wowhead.tooltip} target="_blank" rel="noopener noreferrer" aria-label={`View item tooltip for auction ${listing.id}`}>#{listing.id}</a></small></td>
-        <td>{listing.quantity.toLocaleString()}</td><td>{({ SHORT: "< 30 min", MEDIUM: "30 min–2 hr", LONG: "2–12 hr", VERY_LONG: "> 12 hr" } as Record<string, string>)[listing.timeLeft ?? ""] ?? "—"}</td>
-      </tr>)}</tbody></table>{failure || (loaded < data.totalPages && <MoreListings key={loaded} onReached={() => setWanted(loaded + 1)} />)}</>}
-    <p className={styles.footnote}>Snapshot from {new Date(data?.observedAt ?? quote.observedAt).toLocaleString()}. Listings may have sold since the last refresh.</p>
-  </section>;
-}
-
-function OfferDetails({ item, plain, variant, initialRealmId, realms, dataVersion, onClose }: {
-  item: Item; plain: boolean; variant: GearVariant; initialRealmId: number; realms: RealmOption[]; dataVersion: GearVariantsResponse["dataVersion"]; onClose: () => void;
-}) {
-  const panel = useRef<HTMLElement>(null);
-  const [realmId, setRealmId] = useState(initialRealmId);
-  const quotes = variant.realms.toSorted((a, b) => a.minBuyout - b.minBuyout || a.connectedRealmId - b.connectedRealmId);
-  const quote = quotes.find((quote) => quote.connectedRealmId === realmId)!;
-  const realm = realms.find((realm) => realm.id === realmId);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    panel.current?.focus();
-    return () => { document.body.style.overflow = overflow; previousFocus?.focus(); };
-  }, []);
-
-  return <div className={styles.backdrop} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section ref={panel} className={styles.drawer} role="dialog" aria-modal="true" aria-labelledby="offer-title" tabIndex={-1} onKeyDown={(event) => {
-      if (event.key === "Escape") { event.stopPropagation(); onClose(); }
-      if (event.key !== "Tab") return;
-      const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], select:not(:disabled), summary')].filter((element) => element.getClientRects().length > 0);
-      const first = controls[0]; const last = controls.at(-1);
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panel.current)) { event.preventDefault(); first?.focus(); }
-    }}>
-      <header className={styles.drawerHeader}><span>Offer details</span><button onClick={onClose} aria-label="Close offer details">✕</button></header>
-      <div className={styles.drawerBody}>
-        <p className={styles.eyebrow}>{item.itemSubclass ?? item.itemClass}{item.inventoryType && ` · ${item.inventoryType}`}</p>
-        <h2 id="offer-title">{variant.pet?.name ?? fullName(item, variant)}</h2>
-        {variant.pet?.level != null && <p className={styles.drawerVersion}>Level {variant.pet.level}</p>}
-        {!plain && <><p className={styles.drawerVersion}>{versionName(variant)}</p>
-        {!FOREVER && <p className={styles.drawerStats}>{statNames(variant) || (variant.detailsIncomplete ? "Stats unavailable" : "No secondary stats")}{variant.sockets > 0 && ` · ${variant.sockets} ${variant.sockets === 1 ? "socket" : "sockets"}`}</p>}</>}
-        <a className={styles.wowhead} href={variant.wowhead.url} data-wowhead={variant.wowhead.tooltip} target="_blank" rel="noopener noreferrer">View exact item on Wowhead ↗</a>
-        {variant.detailsIncomplete && !plain && <p className={styles.footnote}>Some item details are unavailable. Check the Wowhead tooltip for supported stats and effects.</p>}
-        {!FOREVER && <div className={styles.realmChoice}><Filter label="Compare this version on other realms" value={String(realmId)} onChange={(value) => setRealmId(Number(value))}>{quotes.map((quote) => {
-          const option = realms.find((realm) => realm.id === quote.connectedRealmId);
-          return <option key={quote.connectedRealmId} value={quote.connectedRealmId}>{option?.label ?? `Realm ${quote.connectedRealmId}`}: {formatPrice(quote.minBuyout)}</option>;
-        })}</Filter><p title={realm?.fullLabel}>{realm?.fullLabel ?? `Realm ${realmId}`}</p></div>}
-        <div className={styles.drawerPrice}><span>Lowest buyout per item on {realm?.label ?? `Realm ${realmId}`}</span><strong>{formatPrice(quote.minBuyout)}</strong>{!FOREVER && <small>{quote.minBuyout === quotes[0].minBuyout ? "Lowest price across EU realms for this version" : `EU lowest: ${formatPrice(quotes[0].minBuyout)}`}</small>}</div>
-        <BuyoutListings key={realmId} item={item} variant={variant} realmId={realmId} />
-        <details className={styles.technicalDetails}><summary>Item version details</summary><p>Bonus IDs: {variant.bonusLists.join(", ") || "None"}</p><p>Modifiers: {variant.modifiers.map((value) => `${value.type}: ${value.value}`).join(", ") || "None"}</p><p>Context: {variant.context ?? "None"}</p>{!FOREVER && <p>Game data: {dataVersion.wowBuild} · Raidbots / SimulationCraft</p>}</details>
-      </div>
-    </section>
-  </div>;
+  const failure = failed && <div role="alert" className="flex items-center justify-center gap-3 py-3 text-muted">These listings did not load.<button type="button" className="button" onClick={() => setFailed(false)}>Try again</button></div>;
+  const note = (text: string) => <p className="py-3 text-center text-muted" role="status">{text}</p>;
+  if (!data) return failure || note("Loading listings…");
+  if (!data.detailsAvailable) return note("These listings show up after the next price update.");
+  if (listings.length === 0) return note("These listings are gone. Reload the page for current ones.");
+  return <>
+    <table aria-label="Buyout listings">
+      <thead><tr><th scope="col">Buyout</th>{stacks && <><th scope="col">Quantity</th><th scope="col">Each</th></>}<th scope="col">Time left</th></tr></thead>
+      <tbody>{listings.map((listing) => <tr key={listing.id}>
+        <td className="font-medium"><Money value={listing.buyout} /></td>
+        {stacks && <><td>{listing.quantity.toLocaleString("en-GB")}</td><td><Money value={Math.round(listing.buyout / listing.quantity)} /></td></>}
+        <td className="text-muted">{TIME_LEFT[listing.timeLeft ?? ""] ?? "Unknown"}</td>
+      </tr>)}</tbody>
+    </table>
+    {failure || (loaded < data.totalPages && <MoreListings key={loaded} onReached={() => setWanted(loaded + 1)} />)}
+  </>;
 }

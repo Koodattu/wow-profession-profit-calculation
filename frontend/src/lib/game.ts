@@ -38,5 +38,8 @@ export function writeHouse(id: number): void {
 export const marketRegion = () => FOREVER ? `eu-${readHouse()}` : "eu";
 
 export type WowheadType = "item" | "spell";
+/** What Wowhead can show for a recipe. Its Forever recipes have other numbers than the game's, so there it is the item they make. */
+export const recipeWowhead = (recipeId: number, outputItemId: number | null | undefined): readonly [WowheadType, number] | null =>
+  !FOREVER ? ["spell", recipeId] : outputItemId ? ["item", outputItemId] : null;
 export const wowheadUrl = (type: WowheadType, id: number) => `https://www.wowhead.com/${FOREVER ? "forever/" : ""}${type}=${id}`;
 export const wowheadTooltip = (type: WowheadType, id: number) => `${type}=${id}${FOREVER ? "&domain=forever" : ""}`;

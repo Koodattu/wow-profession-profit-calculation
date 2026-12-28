@@ -44,7 +44,7 @@ function Deals({ flips, from }: { flips: GearFlip[]; from: string }) {
     : <div className="scroll-area" role="region" aria-label="Listings below what they sell for" tabIndex={0}>
       <table className="grid-table sticky-head min-w-[960px]">
         <thead><tr>
-          <SortHeader label="Item" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
+          <SortHeader label="Item" className="name-column" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
           {header("Buy at", "buyPrice", "Cheapest listing now.")}
           {header("Sell at", "sellPrice", "What it should sell for going by past sales, or the next cheapest listing if that is lower.")}
           {header("Profit", "profit", "After the 5% auction cut. The deposit for a listing that expires is not counted.")}

@@ -5,6 +5,7 @@ import { items, professions } from "../db/schema";
 import { isDatabaseId } from "../routes/validation";
 import { currentMarketFilterQuery, getCurrentItemMarkets } from "./current-market";
 import { MAX_ITEM_EXPANSION } from "./item-expansion-data";
+import { catalogItem } from "./item-catalog";
 import { withIcon } from "./item-summaries";
 import { getMarketAnalytics, type ItemStats } from "./market-analytics";
 import { getSales } from "./sales";
@@ -188,7 +189,7 @@ export async function browseItems(query: ReturnType<typeof parseItemFilters>) {
     return {
       items: rows.map(item => {
         const market = markets.get(item.id);
-        return { ...withIcon(item), stats: analytics?.stats.get(item.id) ?? null, sales: sales.items.get(item.id) ?? null, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
+        return { ...withIcon(item), vendorSell: catalogItem(item.id)?.vendorSell || null, stats: analytics?.stats.get(item.id) ?? null, sales: sales.items.get(item.id) ?? null, priceSource: market?.priceSource ?? null, latestPrice: market?.currentQuote ?? null,
           regionLatestPrice: market?.commodityQuote ?? market?.euRealmBenchmark ?? null,
           realmLatestPrice: market?.selectedRealmQuote ?? null };
       }), total, page, totalPages,
