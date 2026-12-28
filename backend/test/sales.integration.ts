@@ -87,12 +87,17 @@ test("gear below its usual sale price is a flip, and endings are compared", asyn
   await observe(2, [herb(3_000, 1, 95)], [gloves(1_001, 8_900, OWL), gloves(1_990, 5_000, WHALE), gloves(2_100, 8_000, WHALE)]);
   const response = await app.request(`/api/market/gear-flips?region=${REGION}`);
   expect(response.status).toBe(200);
-  const { flips, endings } = await response.json() as { flips: Record<string, unknown>[]; endings: Record<string, unknown>[] };
+  const { flips, endings } = await response.json() as { flips: ({ worth: number; sellRate: number } & Record<string, unknown>)[]; endings: { suffix: string; levels: ({ factor: number; sellRate: number; sold: number; price: number } | null)[] }[] };
   // 8,000 leaves 7,600 after the cut.
   expect(flips).toHaveLength(1);
-  // The first recorded day is incomplete and left out, so three days count.
-  expect(flips[0]).toMatchObject({ suffix: "of the Whale", buyPrice: 5_000, sellPrice: 8_000, usual: 10_000, competing: 1, profit: 2_600, sales: { sold: 27, ended: 36, sellRate: 0.75, hours: 4 } });
-  expect(endings.map(({ suffix, sellRate }) => [suffix, sellRate])).toEqual([["of the Whale", 0.75], ["of the Owl", 3 / 36]]);
+  expect(flips[0]).toMatchObject({ suffix: "of the Whale", buyPrice: 5_000, sellPrice: 8_000, competing: 1, profit: 2_600, own: 36, similar: 36 });
+  expect(flips[0]!.worth).toBeWithin(9_500, 10_500);
+  expect(flips[0]!.sellRate).toBeWithin(0.4, 0.75);
+  const whale = endings.find(({ suffix }) => suffix === "of the Whale")!.levels[0]!;
+  const owl = endings.find(({ suffix }) => suffix === "of the Owl")!.levels[0]!;
+  expect(whale).toMatchObject({ sold: 36, sellRate: 0.75, price: 10_000 });
+  expect(owl).toMatchObject({ sold: 4, price: 9_000 });
+  expect(whale.factor).toBeGreaterThan(owl.factor);
 
   const variants = await (await app.request(`/api/items/${GLOVES}/variants?region=${REGION}`)).json() as { variants: { suffix: string; sales: { sellRate: number } }[] };
   expect(Object.fromEntries(variants.variants.map((variant) => [variant.suffix, variant.sales.sellRate]))).toEqual({ "of the Whale": 0.75, "of the Owl": 3 / 36 });

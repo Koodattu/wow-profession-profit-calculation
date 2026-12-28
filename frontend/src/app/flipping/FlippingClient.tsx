@@ -25,16 +25,18 @@ import GearFlips from "./GearFlips";
 import TimeFlips from "./TimeFlips";
 
 type View = "dips" | "spikes" | "time" | "gear" | "realms";
-const VIEWS: ReadonlyArray<readonly [View, string]> = [["dips", "Buy low"], ["spikes", "Sell high"], ["time", "Time of day"], FOREVER ? ["gear", "Gear"] : ["realms", "Between realms"]];
+const COMMODITY_VIEWS: ReadonlyArray<readonly [View, string]> = [["dips", "Buy low"], ["spikes", "Sell high"], ["time", "By time"]];
+const VIEWS: ReadonlyArray<readonly [View, string]> = FOREVER ? [["gear", "Gear"], ...COMMODITY_VIEWS] : [...COMMODITY_VIEWS, ["realms", "Between realms"]];
+const FIRST_VIEW = VIEWS[0][0];
 const KINDS = [["", "Everything"], ["gear", "Gear"], ["pets", "Pets"], ["recipes", "Recipes"], ["other", "Other"]] as const;
 const DEFAULT_BUDGET = "100000";
 
 export default function FlippingClient() {
   const params = useSearchParams();
-  const view = VIEWS.find(([key]) => key === params.get("view"))?.[0] ?? "dips";
+  const view = VIEWS.find(([key]) => key === params.get("view"))?.[0] ?? FIRST_VIEW;
   const from = `?from=${encodeURIComponent(`/flipping${params.size ? `?${params}` : ""}`)}`;
   const head = <><h1 className="font-title mr-2 text-lg leading-none">Flips</h1>
-    <Segmented<View> label="Kind of flip" options={VIEWS} value={view} onChange={(next) => setQuery({ ...NO_FILTERS, view: next === "dips" ? null : next })} /></>;
+    <Segmented<View> label="Kind of flip" options={VIEWS} value={view} onChange={(next) => setQuery({ ...NO_FILTERS, sell: null, view: next === FIRST_VIEW ? null : next })} /></>;
   switch (view) {
     case "realms": return <RealmFlips head={head} from={from} />;
     case "time": return <TimeFlips head={head} from={from} />;
@@ -70,7 +72,7 @@ function CommodityFlips({ view, head, from }: { view: "dips" | "spikes"; head: R
   const header = (label: string, name: string, tip?: string) => <SortHeader label={label} name={name} tip={tip} sort={sort} onSort={setSort} />;
   return <FlipsPage head={<>{head}<FlipFilters choices={list?.choices} priced={dips} /></>}>
     {flips.failed ? <Notice alert retry={flips.retry}>Flips did not load.</Notice> : !data || !list ? <Notice>Looking for flips…</Notice> : <>
-      <PastResults rows={data.record?.[view] ?? []} dips={dips} />
+      {data.days >= DAYS_NEEDED && <PastResults rows={data.record?.[view] ?? []} dips={dips} />}
       {list.rows.length === 0 ? data.days < DAYS_NEEDED ? <Notice>{earlyText(data.days)}</Notice> : <NoFlips>{dips ? "Nothing sells far enough below its usual price right now." : "Nothing sells far above its usual price right now."}</NoFlips>
         : <div className={`scroll-area ${flips.loading ? "opacity-60" : ""}`} role="region" aria-label={dips ? "Commodities below their usual price" : "Commodities above their usual price"} tabIndex={0}>
           <table className="grid-table sticky-head min-w-[1000px]">

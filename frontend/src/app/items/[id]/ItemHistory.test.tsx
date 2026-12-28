@@ -103,11 +103,11 @@ test("an unavailable linked realm can reuse the selected realm without selecting
 });
 
 test.each([
-  ["/flipping?category=name%3APowerful+Peridots&limit=50", "Back to flips", "/flipping?category=name%3APowerful+Peridots&limit=50"],
-  ["/items?search=ore", "Back to market", "/items?search=ore"],
-  ["https://example.com/flipping", "Back to market", "/items"],
-  ["//example.com/flipping", "Back to market", "/items"],
-  ["/flipping-other", "Back to market", "/items"],
+  ["/flipping?category=name%3APowerful+Peridots&limit=50", "Flips", "/flipping?category=name%3APowerful+Peridots&limit=50"],
+  ["/items?search=ore", "Market", "/items?search=ore"],
+  ["https://example.com/flipping", "Market", "/items"],
+  ["//example.com/flipping", "Market", "/items"],
+  ["/flipping-other", "Market", "/items"],
 ])("item return navigation validates %s", async (from, label, href) => {
   render(await ItemDetailPage({ params: Promise.resolve({ id: "100" }), searchParams: Promise.resolve({ from }) }));
   await screen.findByText("1g");

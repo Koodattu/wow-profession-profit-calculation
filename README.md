@@ -7,7 +7,7 @@ A fast, compact EU Retail auction-house tracker with profession cost calculation
 - **Front Page** — Biggest risers and fallers, items below or above their usual price, best crafts, shrinking supply, busy days and your watchlist on one screen
 - **Market Browser** — Combine expansion, category, subcategory, slot, rarity, crafting rank/use, profession, price, quantity and availability filters across the full catalog; sort results and return to a bookmarked search
 - **Price Tracking** — Focused price and supply timelines, shareable range/realm links, paged observations and complete CSV exports; hourly history, quantity-weighted daily rollups, and verified compressed archives
-- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, commodities that are cheaper at one time of day, price gaps between realms for gear, pets and recipes, and in WoW Forever gear listed below what it sells for. Every list can be narrowed by type, slot, rarity and price
+- **Flips** — Commodities below or above their usual price with how often similar moves paid off before, commodities to buy now and sell later in the week, at the weekend, on raid evenings or at the same hours every day, price gaps between realms for gear, pets and recipes, and in WoW Forever gear listed below what its random ending sells for, with what each ending is worth. Every list can be narrowed by type, slot, rarity and price
 - **Economy** — Value, units and items listed and gold traded per day, for the whole market or one kind of item
 - **Sell rates** — How much of what was listed really sold in the last two weeks, for commodities and single items
 - **Timing** — When gold and goods change hands, by hour and weekday, for each market

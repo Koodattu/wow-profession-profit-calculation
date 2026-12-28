@@ -2,12 +2,13 @@
 
 import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
+import { DetailRecords } from "@/components/Detail";
 import Hint from "@/components/Hint";
 import { Notice } from "@/components/Panel";
 import { type Item } from "@/lib/api";
 import TimeRangeTabs from "@/app/TimeRangeTabs";
 import HistoryLineChart from "@/app/HistoryLineChart";
-import HistoryRecords, { type HistoryColumn } from "@/app/HistoryRecords";
+import type { HistoryColumn } from "@/app/HistoryRecords";
 import HistoryLink from "@/app/HistoryLink";
 import { formatHistoryTime, HISTORY_RANGES, isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
 import { updateHistoryQuery, useHistoryRange } from "@/lib/history-view";
@@ -71,13 +72,14 @@ export default function ItemHistory({ item }: { item: Item }) {
   }
 
   const chart = compare ? "Listing prices" : selectedMeasure.label;
-  return <section className="panel flex min-w-0 flex-1 flex-col" aria-label="Price history">
+  return <><section className="panel detail-chart" aria-label="Price history">
     <div className="panel-head">
       <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${dailyOnly && !FOREVER ? " The usual lowest price across all realms." : ""}${realmHistory ? " All versions of the item are combined." : ""}`}>Price history</Hint> · {scope}</h2>
       {latest && !dailyOnly && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
         <option value="lowest">Lowest listing</option><option value="average">Weighted average</option>
         <option value="median">Median listing</option><option value="compare">Compare all</option>
       </select>}
+      {prices.length > 0 && <div className="text-[13px]"><HistoryLink connectedRealmId={FOREVER ? realm.selectedId : detail.connectedRealmId} /></div>}
       <TimeRangeTabs value={range} onChange={setRange} ranges={dailyOnly ? DAILY_RANGES : undefined} />
     </div>
     {detail.status === "selection-required" ? <Notice>Pick a realm at the top to see its price history.</Notice>
@@ -96,25 +98,18 @@ export default function ItemHistory({ item }: { item: Item }) {
           </>}
           <Figure label={daily ? "Average listed" : "Listed"}>{latest.total_quantity?.toLocaleString("en-GB") ?? "Unknown"}</Figure>
         </dl>}
-        {prices.length > 1 && !currentOnly ? <>
-          {measure === "median" && !compare && prices.every((point) => point.median_price === null)
-            ? <p className={styles.empty}>There are no median prices for this range. Pick another measure.</p>
-            : <HistoryLineChart fill key={`${range}:${measure}`} range={range} data={chartData} series={selectedSeries} formatValue={formatPrice} title={chart} pinSpikes />}
-          <div className="mt-3 grid flex-1 gap-x-4 gap-y-3 border-t border-border pt-3 *:min-w-0 md:grid-cols-2">
-            <HistoryLineChart fill range={range} data={chartData} series={[{ key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
-              formatValue={(value) => Math.round(value).toLocaleString("en-GB")} title="Supply" compact />
-            <HistoryLineChart fill range={range} data={chartData} series={[{ key: "value", label: "Units listed at the lowest price", color: "var(--accent)" }]}
-              formatValue={(value) => `${compactGold(value)}g`} title="Listed value" compact />
-          </div>
-        </> : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
-        <div className="mt-3 flex flex-wrap items-start gap-x-5 border-t border-border pt-2 text-[13px]">
-          <HistoryRecords key={`${item.id}:${range}:${detail.connectedRealmId}`} rows={prices.map((point) => ({ ...point }))}
-            columns={columns} range={range} filename={`copper-item-${item.id}-${realmHistory ? detail.connectedRealmId : marketRegion()}-${range}`}
-            context={{ item_id: item.id, region: marketRegion(), market: realmHistory ? "realm" : "commodity", connected_realm_id: detail.connectedRealmId ?? "", resolution: currentOnly ? "current" : daily ? "daily" : "hourly" }} />
-          <HistoryLink connectedRealmId={FOREVER ? realm.selectedId : detail.connectedRealmId} />
-        </div>
+        {prices.length > 1 && !currentOnly ? measure === "median" && !compare && prices.every((point) => point.median_price === null)
+          ? <p className={styles.empty}>There are no median prices for this range. Pick another measure.</p>
+          : <HistoryLineChart key={`${range}:${measure}`} range={range} data={chartData} formatValue={formatPrice} title={chart} pinSpikes series={[...selectedSeries,
+              { key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--muted)", type: "supply" },
+              { key: "value", label: "Listed value", color: "var(--muted)", type: "tip", formatValue: (value) => `${compactGold(value)}g` }]} />
+          : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}
       </div>}
-  </section>;
+  </section>
+  {prices.length > 1 && <DetailRecords id={`${item.id}:${range}:${detail.connectedRealmId}`} rows={prices.map((point) => ({ ...point }))}
+    columns={columns} range={range} filename={`copper-item-${item.id}-${realmHistory ? detail.connectedRealmId : marketRegion()}-${range}`}
+    context={{ item_id: item.id, region: marketRegion(), market: realmHistory ? "realm" : "commodity", connected_realm_id: detail.connectedRealmId ?? "", resolution: currentOnly ? "current" : daily ? "daily" : "hourly" }} />}
+  </>;
 }
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {

@@ -8,12 +8,13 @@ import { getMarketStatus } from "../services/market-refresh-cycle";
 import { getItemSummaries, type ItemSummary } from "../services/item-summaries";
 import { getMarketAnalytics, getObservation, type ItemStats, type MarketAnalytics } from "../services/market-analytics";
 import { activityHours, findDips, findSpikes, isSectorId, priceReversion, summarizeSectors, weekdayTable } from "../services/market-insights";
-import { findGearFlips, summarizeEndings } from "../services/gear-flips";
+import { LEVEL_RANGES } from "../services/ending-values";
+import { findGearFlips } from "../services/gear-flips";
 import { filterFlips, parseFlipFilters, type FlipFilters } from "../services/flip-filters";
 import { getMarketTotals, type Market } from "../services/market-totals";
 import { describeVariants, findRealmFlips, FLIP_KINDS, type FlipKind } from "../services/realm-flips";
 import { getSales } from "../services/sales";
-import { findTimeFlips } from "../services/time-flips";
+import { findPriceMoves, findTimeFlips, isSellWindow, weekRhythm } from "../services/time-flips";
 import { getTokenPrice } from "../services/wow-token";
 
 const marketRoutes = new Hono();
@@ -210,7 +211,29 @@ marketRoutes.get("/time-flips", async (c) => {
   }
 });
 
-// ─── GET /gear-flips — Forever gear below its usual sale price ──────
+// ─── GET /price-moves — Buy now, sell when it should be dearest ─────
+
+marketRoutes.get("/price-moves", async (c) => {
+  const region = requestRegion(c);
+  if (!region) return c.json({ error: "Unknown region" }, 400);
+  const sell = c.req.query("sell") || "any";
+  if (!isSellWindow(sell)) return c.json({ error: "Invalid time to sell" }, 400);
+  const filters = flipFilters(c.req.query());
+  if (!filters) return c.json({ error: "Invalid filters" }, 400);
+  try {
+    const analytics = await getMarketAnalytics(region);
+    if (!analytics) return c.json({ days: 0, moves: [], choices: null, week: null });
+    const { days, moves } = await findPriceMoves(analytics, await getSales(region), sell);
+    const [{ rows, choices }, week] = await Promise.all([filterFlips(moves, filters), weekRhythm(analytics, filters.category, filters.subcategory)]);
+    c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    return c.json({ days, moves: await withItems(rows.slice(0, 150), analytics), choices, week });
+  } catch (error) {
+    console.error("[Market] Failed to forecast prices:", error);
+    return c.json({ error: "Failed to load price forecasts" }, 500);
+  }
+});
+
+// ─── GET /gear-flips — Forever gear below what it should sell for ───
 
 marketRoutes.get("/gear-flips", async (c) => {
   const region = requestRegion(c);
@@ -220,11 +243,12 @@ marketRoutes.get("/gear-flips", async (c) => {
   if (!filters) return c.json({ error: "Invalid filters" }, 400);
   try {
     const sales = await getSales(region);
-    const { rows, choices } = await filterFlips(await findGearFlips(region, sales), filters);
+    const found = await findGearFlips(region, sales);
+    const { rows, choices } = await filterFlips(found.flips, filters);
     const flips = rows.slice(0, 200);
     const summaries = await getItemSummaries(flips.map((flip) => flip.itemId));
     c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-    return c.json({ days: sales.days, flips: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip })), choices, endings: summarizeEndings(sales) });
+    return c.json({ days: sales.days, flips: flips.map(({ itemId, ...flip }) => ({ item: summaries.get(itemId)!, ...flip })), choices, endings: found.endings, levels: LEVEL_RANGES });
   } catch (error) {
     console.error("[Market] Failed to find gear flips:", error);
     return c.json({ error: "Failed to load gear flips" }, 500);

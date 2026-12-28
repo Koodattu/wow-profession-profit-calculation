@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { niceTicks, priceScale } from "./price-scale";
+import { aboveSupply, niceTicks, priceScale, supplyScale } from "./price-scale";
 
 const series = (values: Array<number | null>) => values.map((price, index) => ({ timestamp: index, price }));
 const steady = Array.from({ length: 100 }, (_, index) => 50_000 + (index % 5) * 1_000);
@@ -33,4 +33,18 @@ test("ordinary movement has nothing to pin, and gaps are ignored", () => {
   expect(scale.top).toBeGreaterThanOrEqual(52_000);
   expect(scale.bottom).toBeLessThanOrEqual(50_000);
   expect(priceScale(series([null, 50_000]), ["price"])).toBeNull();
+});
+
+test("the latest price stays inside the range even when it is a spike itself", () => {
+  const scale = priceScale(series([...steady, 400_000]), ["price"])!;
+  expect(scale.top).toBeGreaterThan(400_000);
+});
+
+test("supply has round marks, starts at zero and stays below the prices", () => {
+  const { ticks, domain } = supplyScale([120, 0, 3_400]);
+  expect(ticks).toEqual([0, 2_000, 4_000]);
+  expect(domain[0]).toBe(0);
+  // Prices between 100 and 200 start above the tallest bar.
+  const floor = aboveSupply(100, 200);
+  expect((100 - floor) / (200 - floor)).toBeGreaterThan(3_400 / domain[1]);
 });

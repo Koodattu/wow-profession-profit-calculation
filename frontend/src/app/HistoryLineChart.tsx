@@ -2,8 +2,9 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { RankedText } from "@/components/ItemLink";
-import { niceTicks, priceScale } from "@/lib/price-scale";
+import { aboveSupply, niceTicks, priceScale, supplyScale } from "@/lib/price-scale";
 import { FOREVER } from "@/lib/game";
+import { compactGold } from "@/lib/money";
 import { resetsBetween } from "@/lib/server-time";
 import { formatHistoryTime, isDailyHistoryRange, type HistoryRange } from "@/lib/time-ranges";
 import { ComposedChart, Line, Bar, XAxis, YAxis, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, CartesianGrid } from "recharts";
@@ -17,7 +18,8 @@ interface ChartSeries {
   key: string;
   label: string;
   color: string;
-  type?: "line" | "bar";
+  /** Supply is drawn as bars along the foot of the chart, on an axis of its own. A tip only shows up in the tooltip. */
+  type?: "line" | "bar" | "supply" | "tip";
   formatValue?: (value: number) => string;
   dash?: string;
 }
@@ -28,14 +30,13 @@ interface Props {
   series: ChartSeries[];
   formatValue: (value: number) => string;
   title?: string;
-  compact?: boolean;
-  /** Takes the height its column has left, down to a readable least. */
-  fill?: boolean;
   /** Scales to the usual range and holds brief spikes at the top edge, labelled with their true price. */
   pinSpikes?: boolean;
 }
 
 const MAX_DOTTED_POINTS = 60;
+const count = (value: number) => Math.round(value).toLocaleString("en-GB");
+const compactCount = (value: number) => compactGold(value * 10_000);
 
 function parseNumericValue(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -68,7 +69,7 @@ function CustomTooltipContent({
   range,
 }: {
   active?: boolean;
-  payload?: Array<{ value?: unknown; name?: unknown; color?: string; payload?: Record<string, unknown> }>;
+  payload?: Array<{ payload?: Record<string, unknown> }>;
   label?: unknown;
   formatValue: (value: number) => string;
   series: ChartSeries[];
@@ -82,17 +83,14 @@ function CustomTooltipContent({
     <div className="game-tip static!">
       <p className="mb-1.5 text-(--silver)">{formatHistoryTime(typeof label === "number" ? label : String(label ?? ""), range)}</p>
       {payload[0]?.payload?.missingObservation ? <p>No observation recorded</p> :
-      payload.map((entry, index) => {
-        const matchingSeries = series.find((item) => item.label === entry.name);
-        const parsed = parseNumericValue(matchingSeries ? entry.payload?.[matchingSeries.key] : entry.value);
-        const valueFormatter = matchingSeries?.formatValue ?? formatValue;
-        const valueLabel = parsed === null ? "–" : valueFormatter(parsed);
-        const nameLabel = entry.name ? String(entry.name) : "Value";
+      series.map((item, index) => {
+        const parsed = parseNumericValue(payload[0]?.payload?.[item.key]);
+        const valueLabel = parsed === null ? "–" : (item.formatValue ?? (item.type === "supply" ? count : formatValue))(parsed);
 
         return (
-          <div key={index} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: index === 0 ? 0 : 4 }}>
-            <span style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: entry.color ?? "var(--muted)", display: "inline-block" }} />
-            <span style={{ minWidth: 90 }}>{nameLabel}</span>
+          <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: index === 0 ? 0 : 4 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: item.type === "tip" ? "transparent" : item.color, display: "inline-block" }} />
+            <span style={{ minWidth: 90 }}>{item.label}</span>
             <span>{valueLabel}</span>
           </div>
         );
@@ -101,7 +99,8 @@ function CustomTooltipContent({
   );
 }
 
-export default function HistoryLineChart({ data, series, formatValue, title, range, compact = false, fill = false, pinSpikes = false }: Props) {
+export default function HistoryLineChart({ data, series, formatValue, title, range, pinSpikes = false }: Props) {
+  const supply = series.find((item) => item.type === "supply");
   const [full, setFull] = useState(false);
   const plot = useMemo(() => {
     const observations = data.map((point) => ({ ...point, timestamp: new Date(point.time).getTime() }))
@@ -119,16 +118,23 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
     }
     const first = observations[0]?.timestamp ?? 0;
     const last = observations.at(-1)?.timestamp ?? first;
-    const count = Math.min(5, observations.length);
-    const ticks = count < 2 ? [first] : Array.from({ length: count }, (_, index) => first + (last - first) * index / (count - 1));
-    const scale = pinSpikes ? priceScale(points, series.map((item) => item.key)) : null;
+    const marks = Math.min(5, observations.length);
+    const ticks = marks < 2 ? [first] : Array.from({ length: marks }, (_, index) => first + (last - first) * index / (marks - 1));
+    const known = (items: ChartSeries[]) => items.flatMap(({ key }) => points.flatMap((point) => parseNumericValue(point[key]) ?? []));
+    const priced = series.filter(({ type }) => type !== "supply" && type !== "tip");
+    const highest = Math.max(1, ...known(priced));
+    const scale = pinSpikes ? priceScale(points, priced.map((item) => item.key)) ?? { bottom: 0, top: Math.ceil(highest * 1.08), peaks: [] } : null;
+    const supplied = series.filter(({ type }) => type === "supply");
+    const foot = supplied.length ? supplyScale(known(supplied)) : null;
     // Hourly ranges are short enough for the weekly rhythm to be worth marking.
     const resets = FOREVER || isDailyHistoryRange(range) || last - first < 3 * 86_400_000 ? [] : resetsBetween(first, last);
     // Half an interval on both sides keeps the first and last bars inside the plot.
-    return { points, ticks, scale, resets, fewDays: !isDailyHistoryRange(range) && last - first < 4 * 86_400_000, domain: [first - interval / 2, last + interval / 2] };
+    return { points, ticks, scale, highest, foot, resets, fewDays: !isDailyHistoryRange(range) && last - first < 4 * 86_400_000, domain: [first - interval / 2, last + interval / 2] };
   }, [data, pinSpikes, range, series]);
-  const { scale } = plot;
+  const { scale, foot } = plot;
   const pinned = scale !== null && scale.peaks.length > 0 && !full;
+  const top = scale === null ? null : full ? Math.ceil(plot.highest * 1.02) : scale.top;
+  const drawnSeries = series.filter(({ type }) => type !== "tip");
   // The tooltip keeps reading the recorded values; only the drawn line stops at the edge.
   const drawn = (key: string) => (point: ChartPoint) => {
     const value = parseNumericValue(point[key]);
@@ -136,13 +142,13 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
   };
   const legend: ReactNode = (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-      {series.map((line) => (
+      {(drawnSeries.length > 1 || drawnSeries[0]?.label !== title) && drawnSeries.map((line) => (
         <div key={line.key} className="flex items-center gap-1.5">
-          <svg width="20" height="10" aria-hidden="true"><line x1="0" y1="5" x2="20" y2="5" stroke={line.color} strokeWidth={line.type === "bar" ? 6 : 2} strokeDasharray={line.dash} /></svg>
+          <svg width="20" height="10" aria-hidden="true"><line x1="0" y1="5" x2="20" y2="5" stroke={line.color} strokeOpacity={line.type === "bar" || line.type === "supply" ? 0.55 : 1} strokeWidth={line.type === "bar" || line.type === "supply" ? 6 : 2} strokeDasharray={line.dash} /></svg>
           <span>{line.label}</span>
         </div>
       ))}
-      {plot.resets.length > 0 && !compact && <div className="flex items-center gap-1.5">
+      {plot.resets.length > 0 && <div className="flex items-center gap-1.5">
         <svg width="20" height="10" aria-hidden="true"><line x1="10" y1="0" x2="10" y2="10" stroke="var(--gold)" strokeDasharray="2 2" /></svg><span>Weekly reset</span>
       </div>}
       {scale !== null && scale.peaks.length > 0 && <button type="button" aria-pressed={full} onClick={() => setFull(!full)} className="text-accent hover:underline pointer-coarse:min-h-11">
@@ -152,31 +158,36 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
   );
 
   return (
-    <div className={`w-full ${fill ? `flex flex-col ${compact ? "flex-1" : "flex-3"}` : ""}`}>
+    <div className="flex w-full flex-1 flex-col">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
         {title ? <h3 className="text-sm text-muted mb-0"><RankedText>{title}</RankedText></h3> : <div />}
         {legend}
       </div>
-      <div className={fill ? `relative flex-1 ${compact ? "min-h-26" : "min-h-56"}` : compact ? "h-32" : "h-64 sm:h-78"}>
-        <div className={fill ? "absolute inset-0" : "h-full"}><ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={plot.points} aria-label={title ?? "Historical observations"} margin={{ top: pinned ? 20 : 8, right: pinned ? 36 : 16, left: 0, bottom: 4 }}>
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+      <div className={`relative flex-1 ${supply ? "min-h-80" : "min-h-56"}`}>
+        <div className="absolute inset-0"><ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={plot.points} aria-label={title ?? "Historical observations"} margin={{ top: pinned ? 20 : 8, right: supply ? 0 : pinned ? 36 : 16, left: 0, bottom: 4 }}>
+            <CartesianGrid yAxisId="left" stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="timestamp" type="number" scale="time" domain={plot.domain} ticks={plot.ticks}
               tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => formatAxisDate(value, range, plot.fewDays)} minTickGap={24} />
             {plot.resets.map((time) => <ReferenceLine key={time} yAxisId="left" x={time} stroke="var(--gold)" strokeOpacity={0.35} strokeDasharray="2 4" />)}
             <YAxis
-              yAxisId="left" domain={scale ? [scale.bottom, full ? "auto" : scale.top] : [0, "auto"]} allowDataOverflow={pinned}
-              ticks={scale && !(full && scale.peaks.length) ? niceTicks(scale.bottom, scale.top) : undefined}
+              yAxisId="left" domain={scale && top !== null ? [foot ? aboveSupply(scale.bottom, top) : scale.bottom, top] : [0, "auto"]} allowDataOverflow={scale !== null}
+              ticks={scale && top !== null ? niceTicks(scale.bottom, top) : undefined}
               tick={{ fill: "var(--muted)", fontSize: 12 }}
               tickFormatter={(value) => {
                 const parsed = parseNumericValue(value);
                 if (parsed === null) return "–";
                 return formatValue(parsed);
               }}
-              width={76} tickCount={compact ? 3 : 5}
+              width={76} tickCount={5}
             />
+            {foot && <YAxis yAxisId="supply" orientation="right" domain={foot.domain} ticks={foot.ticks} interval={0} axisLine={false} width={48}
+              tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={compactCount} />}
             <Tooltip filterNull={false} content={<CustomTooltipContent formatValue={formatValue} series={series} range={range} />} />
-            {series.map((item) => {
+            {/* Supply goes first, so the price lines stay on top. */}
+            {supply && <Bar yAxisId="supply" dataKey={supply.key} name={supply.label} fill={supply.color} fillOpacity={0.55} isAnimationActive={false} />}
+            {drawnSeries.map((item) => {
+              if (item === supply) return null;
               if (item.type === "bar") {
                 return <Bar key={item.key} yAxisId="left" dataKey={item.key} name={item.label} fill={item.color} fillOpacity={0.55} isAnimationActive={false} />;
               }

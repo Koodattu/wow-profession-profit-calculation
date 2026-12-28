@@ -109,6 +109,11 @@ function Types({ types, category, subcategory, onSelect }: { types: MarketType[]
   </div>;
 }
 
+const VALUE = { key: "value", label: "Listed value", color: "var(--accent)" } as const;
+const TRADED = { key: "traded", label: "Gold traded a day", color: "var(--chart-secondary)", type: "bar" } as const;
+const UNITS = [{ key: "units", label: "Units listed", color: "var(--muted)", type: "bar" as const }];
+const ITEMS = [{ key: "items", label: "Items listed", color: "var(--accent)" }];
+
 function Charts({ points, name, market, category, subcategory, rarity }: { points: MarketPoint[]; name?: string; market: Market; category?: string; subcategory?: string; rarity: string }) {
   const [span, setSpan] = useState<Span>("all");
   const title = name === "unknown" ? "Unknown" : name ?? (market === "all" ? "Whole market" : MARKETS.find(([key]) => key === market)![1]);
@@ -117,8 +122,6 @@ function Charts({ points, name, market, category, subcategory, rarity }: { point
   const data = points.filter((point) => Date.parse(point.day) >= from).map(({ day, ...point }) => ({ time: day, ...point }));
   const filters = new URLSearchParams({ ...(market === "all" ? {} : { type: market }), ...(category ? { category } : {}), ...(subcategory ? { subcategory } : {}), ...(rarity ? { rarity } : {}) });
   const withTraded = data.filter((point) => point.traded !== null).length > 1;
-  const chart = (key: keyof MarketPoint, label: string, format: (value: number) => string, type: "line" | "bar") =>
-    <HistoryLineChart fill range="6m" data={data} title={label} series={[{ key, label, color: type === "bar" ? "var(--chart-secondary)" : "var(--accent)", type }]} formatValue={format} />;
   return <section className="fill-column min-w-0 bg-card" aria-labelledby="economy-title">
     <div className="panel-head">
       <h2 id="economy-title" className="mr-auto">{title}</h2>
@@ -131,11 +134,10 @@ function Charts({ points, name, market, category, subcategory, rarity }: { point
         <Fact label="Units"><strong className="font-medium">{whole(last.units)}</strong></Fact>
         <Fact label="Items"><strong className="font-medium">{whole(last.items)}</strong></Fact>
       </dl>}
-      {data.length < 2 ? <Notice>The charts need a second day of prices.</Notice> : <div className="grid flex-[1_0_auto] gap-4 *:min-w-0 xl:grid-cols-2 xl:*:odd:last:col-span-2">
-        {chart("value", "Listed value", gold, "line")}
-        {withTraded && chart("traded", "Gold traded a day", gold, "bar")}
-        {chart("units", "Units listed", (value) => compactGold(value * 10_000), "bar")}
-        {chart("items", "Items listed", whole, "line")}
+      {data.length < 2 ? <Notice>The charts need a second day of prices.</Notice> : <div className="grid flex-[1_0_auto] gap-4 *:min-w-0 xl:grid-cols-2 xl:grid-rows-[3fr_2fr] xl:*:first:col-span-2">
+        <HistoryLineChart range="6m" data={data} title={withTraded ? "Gold" : "Listed value"} formatValue={gold} series={withTraded ? [TRADED, VALUE] : [VALUE]} />
+        <HistoryLineChart range="6m" data={data} title="Units listed" formatValue={(value) => compactGold(value * 10_000)} series={UNITS} />
+        <HistoryLineChart range="6m" data={data} title="Items listed" formatValue={whole} series={ITEMS} />
       </div>}
     </div>
   </section>;

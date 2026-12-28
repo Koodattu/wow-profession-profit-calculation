@@ -125,10 +125,33 @@ export interface TimeFlipRow extends MarketRow {
   units: number;
   profit: number;
   roi: number;
-  wins: number;
-  days: number;
+  /** Share of days that should make a profit. */
+  chance: number;
   /** 24 server hours against the day's average price. */
   profile: number[];
+}
+
+/** Buy now and sell when the price should be highest. */
+export interface PriceMove extends MarketRow {
+  buyPrice: number;
+  sellPrice: number;
+  sellAt: string;
+  profitPerUnit: number;
+  units: number;
+  profit: number;
+  roi: number;
+  /** Share of similar forecasts that ended in a profit. */
+  chance: number | null;
+  /** Expected change every six hours from now until a week from now, as fractions. */
+  path: number[];
+}
+export type SellWindow = "any" | "weekend" | "reset";
+export interface PriceMoves {
+  days: number;
+  moves: PriceMove[];
+  choices: FlipChoices | null;
+  /** Price against an average week for 56 slots of three hours, from Monday 00:00 server time. */
+  week: (number | null)[] | null;
 }
 
 export interface GearFlip {
@@ -136,14 +159,23 @@ export interface GearFlip {
   suffix: string | null;
   buyPrice: number;
   sellPrice: number;
-  usual: number;
+  /** What it should sell for, going by past sales. */
+  worth: number;
+  /** How many times the price of the same item with an average ending. */
+  factor: number | null;
   competing: number;
   profit: number;
   roi: number;
-  sales: Sales;
+  sellRate: number;
+  /** Sales of this exact item, and of its ending on similar gear in every auction house. */
+  own: number;
+  similar: number;
 }
 
-export interface Ending { suffix: string; items: number; sold: number; soldPerDay: number; sellRate: number; premium: number | null }
+export interface EndingLevel { factor: number; sellRate: number; sold: number; price: number }
+/** One entry for every range of item levels, null without sales. */
+export interface Ending { suffix: string; levels: (EndingLevel | null)[] }
+export interface GearFlips { days: number; flips: GearFlip[]; choices: FlipChoices | null; endings: Ending[]; levels: [from: number, to: number][] }
 
 export type FlipDirection = "to" | "from";
 export interface RealmFlip {
@@ -609,7 +641,11 @@ export function fetchTimeFlips(filters: FlipFilterQuery): Promise<{ days: number
   return apiFetch(`/api/market/time-flips${qs(filters)}`);
 }
 
-export function fetchGearFlips(filters: FlipFilterQuery): Promise<{ days: number; flips: GearFlip[]; choices: FlipChoices | null; endings: Ending[] }> {
+export function fetchPriceMoves(sell: SellWindow, filters: FlipFilterQuery): Promise<PriceMoves> {
+  return apiFetch(`/api/market/price-moves${qs({ sell, ...filters })}`);
+}
+
+export function fetchGearFlips(filters: FlipFilterQuery): Promise<GearFlips> {
   return apiFetch(`/api/market/gear-flips${qs(filters)}`);
 }
 

@@ -11,17 +11,18 @@ describe("time-of-day flips", () => {
     const flip = testHours(market((hour) => (hour >= 4 && hour < 8 ? 8_000 : hour >= 18 && hour < 22 ? 12_000 : 10_000)))!;
     expect(flip.buyHour).toBeWithin(4, 8);
     expect(flip.sellHour).toBeWithin(18, 22);
-    // 12,000 sells for 11,400 after the cut.
-    expect(flip).toMatchObject({ buyPrice: 8_000, sellPrice: 12_000, profitPerUnit: 3_400, wins: flip.days });
-    expect(flip.roi).toBeCloseTo(0.425);
-    expect(flip.days).toBeGreaterThanOrEqual(12);
+    // Half of the gap between 8,000 and 12,000 is counted on: 9,798, of which 9,308 is left after the cut.
+    expect(flip).toMatchObject({ buyPrice: 8_000, sellPrice: 9_798, profitPerUnit: 1_308 });
+    expect(flip.roi).toBeCloseTo(0.1635);
+    // It worked every day, but two weeks of that is not a certainty.
+    expect(flip.chance).toBeWithin(0.8, 0.9);
   });
 
   test("overnight holds sell the next day", () => {
     const flip = testHours(market((hour) => (hour >= 20 && hour < 23 ? 8_000 : hour >= 7 && hour < 10 ? 12_000 : 10_000)))!;
     expect(flip.buyHour).toBeWithin(20, 23);
     expect(flip.sellHour).toBeWithin(7, 10);
-    expect(flip.wins).toBe(flip.days);
+    expect(flip.chance).toBeGreaterThan(0.8);
   });
 
   test("a difference the cut would eat is not a flip", () => {

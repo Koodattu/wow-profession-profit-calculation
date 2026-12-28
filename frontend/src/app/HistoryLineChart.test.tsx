@@ -76,3 +76,17 @@ test("missing hours retain elapsed-time spacing and break the line instead of sm
   const lastX = Number(segments[1][2]);
   expect((nextX - firstX) / (lastX - firstX)).toBeCloseTo(1 / 6, 2);
 });
+
+test("supply shares the price chart on an axis of its own, and a tip only shows on hover", async () => {
+  const { container } = render(<HistoryLineChart range="24h" pinSpikes data={[10, 11, 12].map((hour) => ({
+    time: new Date(2026, 9, 3, hour).toISOString(), price: 10000 + hour, quantity: 3400, listed: 777,
+  }))} series={[{ key: "price", label: "Price", color: "gold" }, { key: "quantity", label: "Supply", color: "gray", type: "supply" },
+    { key: "listed", label: "Listed value", color: "gray", type: "tip", formatValue: (value) => `${value} value` }]} formatValue={formatPrice} />);
+  await waitFor(() => expect(container.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(3));
+  expect(container.querySelectorAll(".recharts-line")).toHaveLength(1);
+  expect(container.querySelectorAll(".recharts-yAxis")).toHaveLength(2);
+  expect(screen.queryByText("Listed value")).toBeNull();
+  fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
+  expect(await screen.findByText("777 value")).toBeVisible();
+  expect(screen.getByText("3,400")).toBeVisible();
+});

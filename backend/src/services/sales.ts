@@ -4,7 +4,7 @@ import { db } from "../db";
 /** Sell rates look back this far. */
 const WINDOW_DAYS = 14;
 /** The longest listing runs two days, so a shorter record knows sales but few expiries. */
-const MIN_DAYS = 2;
+export const MIN_SALES_DAYS = 2;
 /** Fewer ended listings than this say little about the next one. */
 const MIN_ENDED = 10;
 const CACHE_MS = 10 * 60_000;
@@ -40,7 +40,7 @@ async function load(regionId: string): Promise<RegionSales> {
     ) record
   `);
   const days = Number(span?.days ?? 0);
-  if (days < MIN_DAYS) return { days: Math.max(0, days), items: new Map(), versions: new Map() };
+  if (days < MIN_SALES_DAYS) return { days: Math.max(0, days), items: new Map(), versions: new Map() };
   const rows = await db.execute<Row>(sql`
     SELECT item_id, CASE WHEN grouping(version) = 0 THEN version END AS version, sum(sold) AS sold, sum(sold + expired + cancelled) AS ended,
       percentile_cont(0.5) WITHIN GROUP (ORDER BY sold_value::float8 / nullif(sold, 0)) FILTER (WHERE sold > 0) AS price,

@@ -19,15 +19,16 @@ function csvCell(value: Cell): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export default function HistoryRecords({ rows, columns, range, filename, context, label = "Price observations" }: {
+export default function HistoryRecords({ rows, columns, range, filename, context, label = "Price observations", initialOpen = false }: {
   rows: RecordRow[];
   columns: HistoryColumn[];
   range: HistoryRange;
   filename: string;
   context: Record<string, string | number>;
   label?: string;
+  initialOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [page, setPage] = useState(0);
   const id = useId();
   if (rows.length === 0) return null;
@@ -40,35 +41,32 @@ export default function HistoryRecords({ rows, columns, range, filename, context
     ...ordered.map((row) => [...contextKeys.map((key) => context[key]), row.time, ...columns.map((column) => row[column.key])]),
   ].map((row) => row.map(csvCell).join(",")).join("\r\n") : "";
 
-  return <div className={open ? "w-full" : ""}>
-    <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-      className="min-h-7 text-accent hover:underline pointer-coarse:min-h-11">{open ? "Hide" : "View"} observations ({rows.length.toLocaleString()})</button>
-    {open && <div id={id}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <p>The CSV uses copper coins. Blank cells mean no data.</p>
-        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${filename}.csv`}
-          className="button">Download CSV</a>
-      </div>
-      <div className="max-w-full overflow-x-auto" role="region" aria-label={`${label}, scroll to compare columns`} tabIndex={0}>
-        <table className="grid-table text-right" aria-label={label}>
-          <thead><tr><th scope="col">Time</th>
-            {columns.map((column) => <th key={column.key} scope="col" className="num">{column.label}</th>)}
-          </tr></thead>
-          <tbody>{ordered.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => <tr key={row.time}>
-            <th scope="row">{formatHistoryTime(row.time, row.resolution === "current" ? "24h" : range)}</th>
-            {columns.map((column) => { const value = row[column.key]; return <td key={column.key} className="num">
-              {value == null ? <span className="text-muted">Unavailable</span> : column.format ? column.format(value) : typeof value === "number" ? value.toLocaleString() : String(value)}
-            </td>; })}
-          </tr>)}</tbody>
-        </table>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <button type="button" aria-label="Previous observations" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}
+  return <>
+    <div className="panel-head">
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className="mr-auto text-[13px] text-accent hover:underline pointer-coarse:min-h-11">{open ? "Hide" : "View"} observations ({rows.length.toLocaleString("en-GB")})</button>
+      {open && <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`${filename}.csv`} className="button">Download CSV</a>}
+    </div>
+    {open && <div id={id} className="scroll-area" role="region" aria-label={`${label}, scroll to compare columns`} tabIndex={0}>
+      <table className="grid-table sticky-head text-right" aria-label={label}>
+        <thead><tr><th scope="col">Time</th>
+          {columns.map((column) => <th key={column.key} scope="col" className="num">{column.label}</th>)}
+        </tr></thead>
+        <tbody>{ordered.slice(currentPage * 25, (currentPage + 1) * 25).map((row) => <tr key={row.time}>
+          <th scope="row">{formatHistoryTime(row.time, row.resolution === "current" ? "24h" : range)}</th>
+          {columns.map((column) => { const value = row[column.key]; return <td key={column.key} className="num">
+            {value == null ? <span className="text-muted">Unavailable</span> : column.format ? column.format(value) : typeof value === "number" ? value.toLocaleString("en-GB") : String(value)}
+          </td>; })}
+        </tr>)}</tbody>
+      </table>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs text-muted">
+        {pages > 1 && <><button type="button" aria-label="Previous observations" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}
           className="button">Previous</button>
-        <span>Page {currentPage + 1} of {pages} · newest first</span>
+        <span>Page {currentPage + 1} of {pages}</span>
         <button type="button" aria-label="Next observations" disabled={currentPage + 1 === pages} onClick={() => setPage(currentPage + 1)}
-          className="button">Next</button>
+          className="button">Next</button></>}
+        <p className="w-full">The CSV uses copper coins. Blank cells mean no data.</p>
       </div>
     </div>}
-  </div>;
+  </>;
 }

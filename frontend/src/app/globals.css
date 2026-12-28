@@ -222,6 +222,26 @@ p {
     main:has(> .tall-page) { display: flex; flex-direction: column; }
     .tall-page { flex: 1 0 auto; }
   }
+  /* Item and recipe pages: what it is on the left, how its price moved on the right. */
+  .detail { display: grid; flex: 1; align-content: start; gap: 12px; }
+  .detail > * { min-width: 0; }
+  .detail-side { display: grid; align-content: start; gap: 12px; }
+  .detail-chart { display: flex; flex-direction: column; }
+  @media (min-width: 80rem) {
+    .detail { align-content: stretch; grid-template-columns: minmax(0, clamp(28rem, 36vw, 42rem)) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .detail-side,
+    .detail-records { grid-column: 1; }
+    /* Stays in view beside a list that is longer than the window. */
+    .detail-chart { position: sticky; top: 6.5rem; grid-column: 2; grid-row: 1 / -1; align-self: start; height: 100%; max-height: max(30rem, calc(100dvh - 12.5rem)); }
+    .detail:not(:has(> .detail-side)) .detail-records { grid-row: 1 / -1; }
+    .detail:not(:has(> .detail-side, > .detail-records)) .detail-chart { grid-column: 1 / -1; }
+    .detail:not(:has(> .detail-chart)) .detail-side { grid-column: 1 / -1; }
+    .detail-records { align-self: start; }
+    .detail-records:has([aria-expanded="true"]) { display: flex; flex-direction: column; align-self: stretch; min-height: 16rem; }
+    /* Takes the room that is left without asking for more. */
+    .detail-records > .scroll-area { flex: 1 1 0; min-height: 0; height: 0; }
+  }
+  @media (min-width: 1600px) { .detail-chart { top: 4rem; max-height: max(30rem, calc(100dvh - 9.875rem)); } }
   .scroll-area { overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 
   /* Controls */

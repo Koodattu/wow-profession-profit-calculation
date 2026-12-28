@@ -1,5 +1,9 @@
+import { inArray } from "drizzle-orm";
+import { db } from "../db";
+import { items } from "../db/schema";
 import type { RegionSales } from "./sales";
-import { median, type MarketAnalytics } from "./market-analytics";
+import { median, type ItemStats, type MarketAnalytics } from "./market-analytics";
+import { AHEAD, forecastPrices, SLOT_HOURS, slotPrices, WEEK, weeklyRhythm, type ForecastRecord, type PriceForecast, type PriceSeries } from "./price-forecast";
 import { AUCTION_CUT } from "./profit-policy";
 import { serverHourOfWeek } from "./server-time";
 
@@ -8,23 +12,29 @@ const WINDOW_DAYS = 28;
 export const MIN_DAYS = 7;
 const HOURS = 24;
 const MIN_RETURN = 0.03;
-const MIN_CONFIDENCE = 0.45;
+/**
+ * Tried on 15 later weeks of retail prices, flips above this made a profit on 56% of days, and an item picked at random on 14%.
+ * The bound itself was close to the share of days that followed.
+ */
+const MIN_CONFIDENCE = 0.5;
+/** Share of a price gap that was still there in those later weeks. The best-looking hours are partly luck. */
+const GAP_KEPT = 0.5;
 
 export interface TimeFlip {
   itemId: number;
   /** Server hours, 0 to 23. */
   buyHour: number;
   sellHour: number;
-  /** Usual prices at those hours over the last week. */
+  /** Usual price at the first hour over the last week, and what to expect at the second. */
   buyPrice: number;
   sellPrice: number;
   profitPerUnit: number;
   units: number;
   profit: number;
-  /** Median return after the cut on days that did not help to choose the hours. */
+  /** Profit against the gold put in. */
   roi: number;
-  wins: number;
-  days: number;
+  /** Share of days that should make a profit. */
+  chance: number;
   /** Price in each server hour against the surrounding day, as fractions. */
   profile: number[];
 }
@@ -85,17 +95,22 @@ export function testHours(hourly: ArrayLike<number>): Omit<TimeFlip, "itemId" | 
   if ([...oddProfile, ...evenProfile].some(Number.isNaN)) return null;
   const returns = [...trades(...extremes(oddProfile), even), ...trades(...extremes(evenProfile), odd)];
   const wins = returns.filter((value) => value > 0).length;
-  const roi = median(returns);
-  if (returns.length < MIN_DAYS - 1 || roi < MIN_RETURN || confidentRate(wins, returns.length) < MIN_CONFIDENCE) return null;
+  if (returns.length < MIN_DAYS - 1 || median(returns) < MIN_RETURN) return null;
+  const chance = confidentRate(wins, returns.length);
+  if (chance < MIN_CONFIDENCE) return null;
 
   const [buyHour, sellHour] = extremes(profile);
   const usualAt = (hour: number) => median(Array.from({ length: Math.min(7, days) }, (_, back) => prices[(days - 1 - back) * HOURS + hour]!));
   const buyPrice = Math.round(usualAt(buyHour));
-  const sellPrice = Math.round(usualAt(sellHour));
+  const sellPrice = Math.round(buyPrice * (usualAt(sellHour) / buyPrice) ** GAP_KEPT);
   const profitPerUnit = Math.floor(sellPrice * (1 - AUCTION_CUT)) - buyPrice;
   if (!(profitPerUnit > 0)) return null;
-  return { buyHour, sellHour, buyPrice, sellPrice, profitPerUnit, roi, wins, days: returns.length, profile: profile.map((value) => Math.exp(value) - 1) };
+  return { buyHour, sellHour, buyPrice, sellPrice, profitPerUnit, roi: profitPerUnit / buyPrice, chance, profile: profile.map((value) => Math.exp(value) - 1) };
 }
+
+/** The same share of a day's sales as for other flips: more would move the price. */
+const tradableUnits = (stats: ItemStats, sales: RegionSales) =>
+  Math.max(1, Math.floor(Math.min(stats.quantity, sales.items.get(stats.itemId)?.soldPerDay ?? stats.movedPerDay ?? 0) * 0.1));
 
 export interface TimeFlips {
   /** Complete days of hourly prices, at most 28. */
@@ -134,12 +149,132 @@ export function findTimeFlips(analytics: MarketAnalytics, sales: RegionSales): T
     const flip = testHours(hourly);
     if (!flip) continue;
     const stats = analytics.stats.get(itemId)!;
-    // The same share of a day's sales as for other flips: more would move the price.
-    const units = Math.max(1, Math.floor(Math.min(stats.quantity, sales.items.get(itemId)?.soldPerDay ?? stats.movedPerDay ?? 0) * 0.1));
+    const units = tradableUnits(stats, sales);
     const profile: number[] = [];
     flip.profile.forEach((value, hour) => { profile[serverHour(hour)] = value; });
     result.flips.push({ ...flip, itemId, units, profit: units * flip.profitPerUnit, profile, buyHour: serverHour(flip.buyHour), sellHour: serverHour(flip.sellHour) });
   }
   result.flips.sort((a, b) => b.profit - a.profit);
   return result;
+}
+
+// ─── Buy now, sell when the price should be highest ─────────────────
+
+/** Hourly prices older than this may be gone. */
+const FORECAST_DAYS = 35;
+/** With less, forecasts of past retail prices were no better than a coin toss. */
+const FORECAST_MIN_DAYS = 21;
+/** Below this, later weeks of retail prices were as likely to bring a loss as a profit. */
+const MIN_FORECAST_RETURN = 0.1;
+const HOUR_MS = 3_600_000;
+const EVENING = 18;
+
+/**
+ * When somebody has time to sell, by weekday counted from Monday and hour in server time.
+ * Selling within a day is left out: on later weeks of retail prices it lost money more often than not.
+ */
+const SELL_WINDOWS = {
+  any: () => true,
+  weekend: (weekday: number) => weekday >= 5,
+  // The weekly reset is on Wednesday morning, so most groups raid on these evenings.
+  reset: (weekday: number, hour: number) => (weekday === 2 || weekday === 3) && hour >= EVENING,
+} satisfies Record<string, (weekday: number, hour: number) => boolean>;
+export type SellWindow = keyof typeof SELL_WINDOWS;
+export const isSellWindow = (value: string): value is SellWindow => Object.hasOwn(SELL_WINDOWS, value);
+
+export interface PriceMove {
+  itemId: number;
+  buyPrice: number;
+  /** Expected lowest price at the time to sell. */
+  sellPrice: number;
+  sellAt: string;
+  profitPerUnit: number;
+  units: number;
+  profit: number;
+  roi: number;
+  /** Share of similar forecasts that ended in a profit. Null when there were too few. */
+  chance: number | null;
+  /** Expected change every six hours from now until a week from now, as fractions. */
+  path: number[];
+}
+
+interface MarketForecast {
+  days: number;
+  series: PriceSeries[];
+  firstSlot: number;
+  /** Start of the newest slot. */
+  from: number;
+  forecasts: PriceForecast[];
+  record: ForecastRecord[];
+}
+
+const forecastCache = new WeakMap<MarketAnalytics, Promise<MarketForecast>>();
+
+async function buildForecast(analytics: MarketAnalytics): Promise<MarketForecast> {
+  const newest = Math.floor(analytics.observedAt.getTime() / HOUR_MS) * HOUR_MS;
+  const hourOfWeek = serverHourOfWeek(new Date(newest));
+  const from = newest - (hourOfWeek % SLOT_HOURS) * HOUR_MS;
+  const summaries = analytics.commodityDays.filter((day) => day.hourlyPrice.length > 0).slice(-FORECAST_DAYS - 1);
+  const oldest = summaries.length ? Date.parse(`${summaries[0]!.day}T00:00:00Z`) : from;
+  const slots = Math.min(FORECAST_DAYS * HOURS / SLOT_HOURS, Math.floor((from - oldest) / HOUR_MS / SLOT_HOURS) + 1);
+  const days = Math.floor(slots * SLOT_HOURS / HOURS);
+  const firstSlot = (((Math.floor(hourOfWeek / SLOT_HOURS) - slots + 1) % WEEK) + WEEK) % WEEK;
+  const start = from - (slots - 1) * SLOT_HOURS * HOUR_MS;
+  const hourly = new Map<number, Float32Array>();
+  for (const summary of summaries) {
+    const offset = (Date.parse(`${summary.day}T00:00:00Z`) - start) / HOUR_MS;
+    summary.hourlyIds.forEach((itemId, row) => {
+      if (!analytics.stats.get(itemId)?.steady) return;
+      let prices = hourly.get(itemId);
+      if (!prices) hourly.set(itemId, prices = new Float32Array(slots * SLOT_HOURS).fill(NaN));
+      for (let hour = 0; hour < HOURS; hour++) if (offset + hour >= 0 && offset + hour < prices.length) prices[offset + hour] = summary.hourlyPrice[row * HOURS + hour]!;
+    });
+  }
+  const kinds = hourly.size ? await db.select({ id: items.id, category: items.itemClass, subcategory: items.itemSubclass }).from(items).where(inArray(items.id, [...hourly.keys()])) : [];
+  const group = new Map(kinds.map(({ id, category, subcategory }) => [id, `${category}/${subcategory}`]));
+  const series = [...hourly].map(([itemId, prices]) => ({ itemId, prices: slotPrices(prices), group: group.get(itemId) ?? "" }));
+  return { days, series, firstSlot, from, ...(days < FORECAST_MIN_DAYS ? { forecasts: [], record: [] } : forecastPrices(series, firstSlot)) };
+}
+
+function marketForecast(analytics: MarketAnalytics): Promise<MarketForecast> {
+  let forecast = forecastCache.get(analytics);
+  if (!forecast) {
+    forecastCache.set(analytics, forecast = buildForecast(analytics));
+    forecast.catch(() => forecastCache.delete(analytics));
+  }
+  return forecast;
+}
+
+/** Commodities that should be worth more within a week, and when. */
+export async function findPriceMoves(analytics: MarketAnalytics, sales: RegionSales, sell: SellWindow): Promise<{ days: number; moves: PriceMove[] }> {
+  const { days, from, series, forecasts, record } = await marketForecast(analytics);
+  const last = new Map(series.map(({ itemId, prices }) => [itemId, prices.at(-1)!]));
+  const times = AHEAD.map((slots) => {
+    const at = new Date(from + slots * SLOT_HOURS * HOUR_MS);
+    const hourOfWeek = serverHourOfWeek(at);
+    return { at, allowed: SELL_WINDOWS[sell](Math.floor(hourOfWeek / HOURS), hourOfWeek % HOURS) };
+  });
+  const moves = forecasts.flatMap(({ itemId, changes }): PriceMove[] => {
+    const best = changes.reduce((chosen, change, i) => (times[i]!.allowed && (chosen < 0 || change > changes[chosen]!) ? i : chosen), -1);
+    if (best < 0) return [];
+    const stats = analytics.stats.get(itemId)!;
+    // One cheap unit is not a price for a whole purchase.
+    const buyPrice = Math.max(stats.price, stats.priceP10 ?? 0);
+    const sellPrice = Math.round(Math.exp(last.get(itemId)! + changes[best]!));
+    const profitPerUnit = Math.floor(sellPrice * (1 - AUCTION_CUT)) - buyPrice;
+    const roi = profitPerUnit / buyPrice;
+    if (!(roi >= MIN_FORECAST_RETURN)) return [];
+    const units = tradableUnits(stats, sales);
+    return [{ itemId, buyPrice, sellPrice, sellAt: times[best]!.at.toISOString(), profitPerUnit, units, profit: units * profitPerUnit, roi,
+      chance: record.find((band) => roi >= band.from && roi < band.to)?.rate ?? null, path: [0, ...changes.map(Math.expm1)] }];
+  });
+  return { days, moves: moves.sort((a, b) => b.profit * (b.chance ?? 0.5) - a.profit * (a.chance ?? 0.5)) };
+}
+
+/** How the prices of a kind of item change through the week: 56 slots of three hours from Monday 00:00 server time. */
+export async function weekRhythm(analytics: MarketAnalytics, category?: string, subcategory?: string): Promise<(number | null)[] | null> {
+  const { days, series, firstSlot } = await marketForecast(analytics);
+  const chosen = category ? series.filter(({ group }) => subcategory ? group === `${category}/${subcategory}` : group.startsWith(`${category}/`)) : series;
+  if (days < 2 * 7 || chosen.length < 3) return null;
+  return weeklyRhythm(chosen, firstSlot).map((value) => (Number.isNaN(value) ? null : value));
 }

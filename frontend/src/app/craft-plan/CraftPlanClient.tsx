@@ -52,10 +52,10 @@ export default function CraftPlanClient() {
 
   const totals = prices.recipes ? valuation : { cost: null, output: null, profit: null };
   return <div className="grid gap-3">
-    <header className="panel flex flex-wrap items-center gap-x-8 gap-y-2 px-3 py-2">
-      <h1 className="page-title">Craft plan</h1>
+    <header className="panel flex flex-wrap items-center gap-x-6 gap-y-1 px-2.5 py-1">
+      <h1 className="font-title text-lg leading-none">Craft plan</h1>
       {plan.entries.length > 0 && <>
-        <dl aria-label="Plan totals" className="mr-auto flex flex-wrap gap-x-8 gap-y-1">
+        <dl aria-label="Plan totals" className="mr-auto flex flex-wrap gap-x-6 gap-y-1">
           <Total label="Materials" value={totals.cost} />
           <Total label="Sells for" value={totals.output} />
           <Total label={<Hint title="Profit" tip={`After materials and the 5% auction cut, at the lowest current listings.${FOREVER ? "" : " Bonus crafts and concentration are not counted."}`}>Profit</Hint>} value={totals.profit} profit />
@@ -152,7 +152,7 @@ function Amount({ value, signed = false }: { value: number | null; signed?: bool
 }
 
 function Total({ label, value, profit = false }: { label: ReactNode; value: number | null; profit?: boolean }) {
-  return <div className="flex items-baseline gap-2"><dt className="text-xs text-muted">{label}</dt><dd className="text-xl font-semibold"><Amount value={value} signed={profit} /></dd></div>;
+  return <div className="flex items-baseline gap-2"><dt className="text-xs text-muted">{label}</dt><dd className="text-base font-semibold"><Amount value={value} signed={profit} /></dd></div>;
 }
 
 function QuantityInput({ crafts, label, onChange }: { crafts: number; label: string; onChange(value: number): void }) {

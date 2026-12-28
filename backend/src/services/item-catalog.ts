@@ -76,6 +76,18 @@ export function foreverGear(itemId: number, bonusLists: number[]): { itemLevel: 
   return { itemLevel: file.forever?.gear[itemId]?.[0] ?? null, suffix: names.length ? names.join(" ") : null };
 }
 
+export interface GearTraits { level: number; slot: number; classId: number; subclassId: number }
+
+/** Inventory types that hold the same kind of item: robes and chests, shields and off-hands, guns and bows. */
+const SAME_SLOT: Record<number, number> = { 20: 5, 22: 14, 26: 15 };
+
+/** What decides the strength of a random suffix on a piece of Forever gear. */
+export function gearTraits(itemId: number): GearTraits | null {
+  const row = file.items[itemId];
+  const gear = file.forever?.gear[itemId];
+  return row && gear ? { level: gear[0], slot: SAME_SLOT[gear[1]] ?? gear[1], classId: row[2], subclassId: row[3] } : null;
+}
+
 /** Bonus ID of the random suffix, which decides what a piece of Forever gear is worth. 0 without one. */
 export function suffixBonus(bonusLists: number[]): number {
   return bonusLists.find((bonus) => file.forever?.suffixes[bonus] !== undefined) ?? 0;
