@@ -22,7 +22,7 @@ export default function WatchlistClient() {
   const items = sortRows(rows.map((row) => row.item), sort, (item: ItemWithPrice, key) => key === "name" ? item.name
     : key === "price" ? item.latestPrice?.minPrice : key === "quantity" ? item.latestPrice?.totalQuantity : key === "sellrate" ? item.sales?.sellRate : item.stats?.[STAT[key]] as number | null | undefined);
   const reached = rows.filter((row) => row.reached).length;
-  return <div className="panel fill-page">
+  return <div className="panel fill-page fit-page">
     <div className="panel-head">
       <h1 className="font-title text-lg leading-none">Watchlist</h1>
       {rows.length > 0 && <p className="ml-auto text-xs text-muted" role="status">{rows.length} {rows.length === 1 ? "item" : "items"}{reached > 0 && <span className="text-positive">, {reached} at your price</span>}</p>}

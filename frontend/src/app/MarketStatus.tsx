@@ -33,9 +33,9 @@ export default function MarketStatus() {
     {data?.tokenPrice != null && <Hint underline={false} title="WoW Token" tip="Current price in Europe.">
       <span className="flex items-center gap-1.5"><ItemIcon icon="wow_token01" quality={8} size={18} /><span className="text-foreground">{compactGold(data.tokenPrice)}<i className="not-italic text-(--gold)">g</i></span></span>
     </Hint>}
-    {!FOREVER && <Hint underline={false} title="Weekly reset" tip={`${localTime(reset, true)} your time. Raids and vaults open again, and so do wallets.`}>
+    {!FOREVER && <span className="max-[110rem]:hidden"><Hint underline={false} title="Weekly reset" tip={`${localTime(reset, true)} your time. Raids and vaults open again, and so do wallets.`}>
       Reset in <span className="text-foreground">{untilText(reset - now)}</span>
-    </Hint>}
+    </Hint></span>}
     {observed !== null && age !== null && <Hint underline={false} title="Auction prices" tip={`Read at ${localTime(observed)}. New prices arrive once an hour.`}>
       Prices <span className={age > LATE_MINUTES ? "text-negative" : "text-foreground"}>{untilText(age * 60_000)} old</span>
     </Hint>}

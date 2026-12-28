@@ -2,12 +2,9 @@
 
 import { useId, useRef, useState } from "react";
 import { FOREVER, HOUSES } from "@/lib/game";
+import { matchesRealm } from "@/lib/realm-label";
 import { selectedRealm, useSelectedRealm } from "@/lib/selected-realm";
 import { updateHistoryQuery } from "@/lib/history-view";
-
-function searchableName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’\s-]/g, "");
-}
 
 export default function NavSettings() {
   return FOREVER ? <HousePicker /> : <RealmPicker />;
@@ -15,7 +12,7 @@ export default function NavSettings() {
 
 function HousePicker() {
   const { selectedId } = useSelectedRealm();
-  return <select aria-label="Auction house" value={selectedId ?? ""} onChange={(event) => choose(Number(event.target.value))} className="button realm-button">
+  return <select aria-label="Auction house" value={selectedId ?? ""} onChange={(event) => choose(Number(event.target.value))} className="button realm-button max-sm:min-w-0 max-sm:flex-1 max-sm:px-2">
     {selectedId === null && <option value="" />}
     {HOUSES.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
   </select>;
@@ -35,11 +32,11 @@ function RealmPicker() {
   const titleId = useId();
   const descriptionId = useId();
   const [query, setQuery] = useState("");
-  const matches = realm.options.filter((option) => searchableName(option.fullLabel).includes(searchableName(query)));
+  const matches = realm.options.filter((option) => matchesRealm(option.fullLabel, query));
   const unavailable = realm.status === "error" || (realm.status === "selection-required" && realm.options.length === 0);
   const label = realm.status === "loading" ? "Loading realms…" : unavailable ? "Realms unavailable" : selected?.label ?? "Select a realm…";
 
-  return <div className="flex min-w-0 items-center gap-2">
+  return <div className="flex min-w-0 items-center gap-2 max-sm:flex-1">
     <button ref={trigger} type="button" aria-haspopup="dialog" aria-label={`Connected realm: ${label}`}
       disabled={realm.status === "loading" || unavailable}
       onClick={() => {
@@ -47,7 +44,7 @@ function RealmPicker() {
         dialog.current?.showModal();
         search.current?.focus();
       }}
-      className="button realm-button max-w-44 sm:max-w-52 justify-between">
+      className="button realm-button max-sm:w-full sm:max-w-52 justify-between">
       <span className="min-w-0 truncate">{label}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4 shrink-0"><path d="m4 6 4 4 4-4" /></svg>
     </button>

@@ -1,9 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { fetchRealms, type ConnectedRealmGroup } from "./api";
-import { FOREVER, HOUSES, readHouse, writeHouse } from "./game";
+import { FOREVER, HOUSES, REALM_KEY, readHouse, writeHouse } from "./game";
 import { realmLabel } from "./realm-label";
-
-const STORAGE_KEY = "wow-selected-connected-realm";
 
 export interface RealmOption {
   id: number;
@@ -103,7 +101,7 @@ const browserStorage = {
   readStored(): number | null {
     if (typeof window === "undefined") return null;
     try {
-      const value = Number(localStorage.getItem(STORAGE_KEY));
+      const value = Number(localStorage.getItem(REALM_KEY));
       return Number.isInteger(value) && value > 0 ? value : null;
     } catch {
       return null;
@@ -111,8 +109,8 @@ const browserStorage = {
   },
   writeStored(value: number | null): void {
     if (typeof window === "undefined") return;
-    if (value === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, String(value));
+    if (value === null) localStorage.removeItem(REALM_KEY);
+    else localStorage.setItem(REALM_KEY, String(value));
   },
 };
 

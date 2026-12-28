@@ -1,7 +1,12 @@
+/** Fewer days than this make a stray mark, not a shape. */
+const MIN_DAYS = 5;
+const knownDays = (values: ReadonlyArray<number | null>) => values.filter((value): value is number => value !== null && value > 0);
+export const hasShape = (values: ReadonlyArray<number | null> | undefined) => values !== undefined && knownDays(values).length >= MIN_DAYS;
+
 /** Shape of the last weeks, without axes. Values beyond the usual range are held at the edge so one spike cannot flatten the rest. */
 export default function Sparkline({ values, width = 72, height = 20 }: { values: ReadonlyArray<number | null>; width?: number; height?: number }) {
-  const known = values.filter((value): value is number => value !== null && value > 0);
-  if (known.length < 2) return <svg width={width} height={height} aria-hidden="true" />;
+  const known = knownDays(values);
+  if (known.length < MIN_DAYS) return <svg width={width} height={height} aria-hidden="true" />;
   const sorted = [...known].sort((a, b) => a - b);
   const low = sorted[Math.floor((sorted.length - 1) * 0.05)];
   const high = sorted[Math.ceil((sorted.length - 1) * 0.95)];

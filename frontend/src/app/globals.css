@@ -78,6 +78,9 @@ p {
 /* A chart's reading line and values show where the keyboard is, so no frame is drawn around the plot. */
 .recharts-wrapper * { outline: none; }
 
+/* On a first visit the choice of game takes the place of the front page as soon as the page has loaded. */
+[data-first-visit] .front-page { visibility: hidden; }
+
 @layer components {
   .surface {
     background: var(--card);
@@ -209,10 +212,15 @@ p {
     body:has(> main > .fill-page) { height: 100dvh; }
     main:has(> .fill-page) { display: flex; flex-direction: column; min-height: 0; }
     .fill-page { display: flex; flex: 1; flex-direction: column; min-height: 460px; }
+    /* A single list is only as tall as its rows, up to the bottom of the window. */
+    .fit-page { flex: 0 1 auto; min-height: 0; }
     .fill-page > .scroll-area,
     .fill-page .fill-column { min-height: 0; flex: 1; }
     .fill-column { display: flex; flex-direction: column; }
     .fill-column > .scroll-area { min-height: 0; flex: 1; }
+    /* Chart pages grow to the bottom of the window, and scroll as a whole when it is too low for them. */
+    main:has(> .tall-page) { display: flex; flex-direction: column; }
+    .tall-page { flex: 1 0 auto; }
   }
   .scroll-area { overflow: auto; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 
@@ -269,6 +277,14 @@ p {
   .tab:hover img,
   .tab[aria-current] img { filter: none; }
   .tab[aria-current] { border-color: var(--border) var(--border) var(--tab-page, var(--background)); background: var(--tab-page, var(--background)); color: var(--foreground); }
+  /* In the page header the tabs reach its lower edge while their labels stay in line with everything beside them. */
+  @media (min-width: 1600px) {
+    .header-tabs { align-self: stretch; overflow: visible; }
+    .header-tabs .tab { height: 46px; padding-bottom: 8px; }
+  }
+  @media (min-width: 1600px) and (max-width: 1759px) {
+    .header-tabs .tab { gap: 6px; padding-inline: 8px; }
+  }
 
   .segmented {
     display: inline-flex;
@@ -290,6 +306,14 @@ p {
   }
   .segmented :is(button, a):hover { color: var(--foreground); }
   .segmented :is([aria-pressed="true"], [aria-current]) { background: #4a3b30; color: var(--foreground); }
+
+  .game-switch a { gap: 6px; min-height: 32px; padding: 0 12px 0 7px; font-size: 13px; }
+  @media (max-width: 639px) {
+    .game-switch a { gap: 4px; padding: 0 7px 0 4px; }
+  }
+  .game-switch img { filter: saturate(0.35) brightness(0.75); }
+  .game-switch a:hover img,
+  .game-switch [aria-current] img { filter: none; }
 
   /* The game's own tooltip: dark blue glass, light rim, gold title. */
   .game-tip {

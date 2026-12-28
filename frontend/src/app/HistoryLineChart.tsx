@@ -29,6 +29,8 @@ interface Props {
   formatValue: (value: number) => string;
   title?: string;
   compact?: boolean;
+  /** Takes the height its column has left, down to a readable least. */
+  fill?: boolean;
   /** Scales to the usual range and holds brief spikes at the top edge, labelled with their true price. */
   pinSpikes?: boolean;
 }
@@ -44,14 +46,17 @@ function parseNumericValue(value: unknown): number | null {
   return null;
 }
 
-function formatAxisDate(value: unknown, range: HistoryRange): string {
+function formatAxisDate(value: unknown, range: HistoryRange, fewDays: boolean): string {
   const date = new Date(typeof value === "number" ? value : String(value));
   if (Number.isNaN(date.getTime())) return String(value);
-  if (range === "24h") return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return date.toLocaleDateString("en-GB", {
+  const clock = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (range === "24h") return clock;
+  const day = date.toLocaleDateString("en-GB", {
     day: "2-digit", month: "2-digit", year: range === "all" || range === "1y" ? "numeric" : undefined,
     timeZone: isDailyHistoryRange(range) ? "UTC" : undefined,
   }).replaceAll("/", ".");
+  // The same date under several marks says nothing.
+  return fewDays ? `${day} ${clock}` : day;
 }
 
 function CustomTooltipContent({
@@ -96,7 +101,7 @@ function CustomTooltipContent({
   );
 }
 
-export default function HistoryLineChart({ data, series, formatValue, title, range, compact = false, pinSpikes = false }: Props) {
+export default function HistoryLineChart({ data, series, formatValue, title, range, compact = false, fill = false, pinSpikes = false }: Props) {
   const [full, setFull] = useState(false);
   const plot = useMemo(() => {
     const observations = data.map((point) => ({ ...point, timestamp: new Date(point.time).getTime() }))
@@ -120,7 +125,7 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
     // Hourly ranges are short enough for the weekly rhythm to be worth marking.
     const resets = FOREVER || isDailyHistoryRange(range) || last - first < 3 * 86_400_000 ? [] : resetsBetween(first, last);
     // Half an interval on both sides keeps the first and last bars inside the plot.
-    return { points, ticks, scale, resets, domain: [first - interval / 2, last + interval / 2] };
+    return { points, ticks, scale, resets, fewDays: !isDailyHistoryRange(range) && last - first < 4 * 86_400_000, domain: [first - interval / 2, last + interval / 2] };
   }, [data, pinSpikes, range, series]);
   const { scale } = plot;
   const pinned = scale !== null && scale.peaks.length > 0 && !full;
@@ -147,17 +152,17 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
   );
 
   return (
-    <div className="w-full">
+    <div className={`w-full ${fill ? `flex flex-col ${compact ? "flex-1" : "flex-3"}` : ""}`}>
       <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
         {title ? <h3 className="text-sm text-muted mb-0"><RankedText>{title}</RankedText></h3> : <div />}
         {legend}
       </div>
-      <div className={compact ? "h-32" : "h-64 sm:h-78"}>
-        <ResponsiveContainer width="100%" height="100%">
+      <div className={fill ? `relative flex-1 ${compact ? "min-h-26" : "min-h-56"}` : compact ? "h-32" : "h-64 sm:h-78"}>
+        <div className={fill ? "absolute inset-0" : "h-full"}><ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={plot.points} aria-label={title ?? "Historical observations"} margin={{ top: pinned ? 20 : 8, right: pinned ? 36 : 16, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="timestamp" type="number" scale="time" domain={plot.domain} ticks={plot.ticks}
-              tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => formatAxisDate(value, range)} minTickGap={24} />
+              tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => formatAxisDate(value, range, plot.fewDays)} minTickGap={24} />
             {plot.resets.map((time) => <ReferenceLine key={time} yAxisId="left" x={time} stroke="var(--gold)" strokeOpacity={0.35} strokeDasharray="2 4" />)}
             <YAxis
               yAxisId="left" domain={scale ? [scale.bottom, full ? "auto" : scale.top] : [0, "auto"]} allowDataOverflow={pinned}
@@ -182,7 +187,7 @@ export default function HistoryLineChart({ data, series, formatValue, title, ran
             {pinned && scale.peaks.map((peak) => <ReferenceDot key={peak.timestamp} yAxisId="left" x={peak.timestamp} y={scale.top} r={3} fill="var(--foreground)" stroke="none"
               label={{ value: formatValue(peak.value), position: "top", fill: "var(--foreground)", fontSize: 11 }} />)}
           </ComposedChart>
-        </ResponsiveContainer>
+        </ResponsiveContainer></div>
       </div>
     </div>
   );

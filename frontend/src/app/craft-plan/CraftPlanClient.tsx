@@ -6,6 +6,7 @@ import Hint from "@/components/Hint";
 import ItemIcon from "@/components/ItemIcon";
 import { Rank, RankedText } from "@/components/ItemLink";
 import ItemName from "@/components/ItemName";
+import Materials from "@/components/Materials";
 import Money from "@/components/Money";
 import { Notice } from "@/components/Panel";
 import { FOREVER } from "@/lib/game";
@@ -51,10 +52,10 @@ export default function CraftPlanClient() {
 
   const totals = prices.recipes ? valuation : { cost: null, output: null, profit: null };
   return <div className="grid gap-3">
-    <header className="panel flex flex-wrap items-center gap-x-8 gap-y-2 px-3 py-2.5">
-      <h1 className="page-title mr-auto">Craft plan</h1>
+    <header className="panel flex flex-wrap items-center gap-x-8 gap-y-2 px-3 py-2">
+      <h1 className="page-title">Craft plan</h1>
       {plan.entries.length > 0 && <>
-        <dl aria-label="Plan totals" className="flex flex-wrap gap-x-8 gap-y-2">
+        <dl aria-label="Plan totals" className="mr-auto flex flex-wrap gap-x-8 gap-y-1">
           <Total label="Materials" value={totals.cost} />
           <Total label="Sells for" value={totals.output} />
           <Total label={<Hint title="Profit" tip={`After materials and the 5% auction cut, at the lowest current listings.${FOREVER ? "" : " Bonus crafts and concentration are not counted."}`}>Profit</Hint>} value={totals.profit} profit />
@@ -90,7 +91,7 @@ export default function CraftPlanClient() {
           : "Prices did not load. Your plan is kept."}</p>}
         {prices.recipes && (valuation.cost === null || valuation.output === null) && <p className="text-negative">Some prices or recipe choices are unavailable, so their totals are left out rather than guessed.</p>}
 
-        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)]">
           <section aria-labelledby="plan-recipes" className="panel">
             <div className="panel-head">
               <h2 ref={recipesHeading} id="plan-recipes" tabIndex={-1} className="mr-auto scroll-mt-28">Recipes</h2>
@@ -98,7 +99,7 @@ export default function CraftPlanClient() {
             </div>
             <div className="scroll-area" role="region" aria-label="Planned recipes" tabIndex={0}>
               <table className="grid-table min-w-[680px]">
-                <thead><tr><th scope="col">Recipe</th><th scope="col">Crafts</th><th scope="col" className="num">Makes</th><th scope="col" className="num">Materials</th><th scope="col" className="num">Sells for</th><th scope="col" className="num">Profit</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
+                <thead><tr><th scope="col">Recipe</th><th scope="col" className="max-[100rem]:hidden">Takes</th><th scope="col">Crafts</th><th scope="col" className="num">Makes</th><th scope="col" className="num">Materials</th><th scope="col" className="num">Sells for</th><th scope="col" className="num">Profit</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
                 <tbody>{valuation.rows.map(({ entry, recipe, choice, cost, output, profit }) => {
                   const key = planEntryKey(entry);
                   const name = recipe?.recipeName ?? `Recipe ${entry.recipeId}`;
@@ -109,6 +110,7 @@ export default function CraftPlanClient() {
                       <span className="min-w-0"><Link href={`/recipes/${entry.recipeId}?from=${encodeURIComponent("/craft-plan#plan-recipes")}`} className={`row-link block ${getItemQualityClass(choice?.scenario.outputItemQuality)}`}><ItemName>{name}</ItemName></Link>
                         <span className="block text-xs text-muted">{choice || !prices.recipes ? !FOREVER && <RankedText>{label}</RankedText> : "No longer available. Remove it or pick another scenario."}</span></span>
                     </span></td>
+                    <td className="max-[100rem]:hidden">{choice && <Materials reagents={choice.scenario.cost.reagents} crafts={entry.crafts} />}</td>
                     <td><QuantityInput crafts={entry.crafts} label={`Crafts for ${name} (${label})`} onChange={(count) => craftPlan.update(key, count)} /></td>
                     <td className="num">{choice ? (entry.crafts * choice.scenario.outputQuantity).toLocaleString("en-GB") : "–"}</td>
                     <td className="num"><Amount value={cost} /></td><td className="num"><Amount value={output} /></td><td className="num font-medium"><Amount value={profit} signed /></td>
@@ -150,7 +152,7 @@ function Amount({ value, signed = false }: { value: number | null; signed?: bool
 }
 
 function Total({ label, value, profit = false }: { label: ReactNode; value: number | null; profit?: boolean }) {
-  return <div><dt className="text-xs text-muted">{label}</dt><dd className="text-xl font-semibold"><Amount value={value} signed={profit} /></dd></div>;
+  return <div className="flex items-baseline gap-2"><dt className="text-xs text-muted">{label}</dt><dd className="text-xl font-semibold"><Amount value={value} signed={profit} /></dd></div>;
 }
 
 function QuantityInput({ crafts, label, onChange }: { crafts: number; label: string; onChange(value: number): void }) {

@@ -6,7 +6,7 @@ export const whole = (value: number) => Math.round(value).toLocaleString("en-GB"
 export const Unknown = () => <span className="text-muted">–</span>;
 
 export function FlipsPage({ head, children }: { head: ReactNode; children: ReactNode }) {
-  return <div className="panel fill-page"><div className="panel-head">{head}</div>{children}</div>;
+  return <div className="panel fill-page fit-page"><div className="panel-head">{head}</div>{children}</div>;
 }
 
 export function SellRateCell({ value }: { value: number | null | undefined }) {

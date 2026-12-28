@@ -5,6 +5,11 @@ export const BASE_PATH = FOREVER ? "/forever" : "";
 /** Both games share one browser storage, and their item IDs mean different things. */
 export const storageKey = (name: string) => `copper-${FOREVER ? "forever-" : ""}${name}`;
 
+/** What a visitor picked: the game to open with, the retail realm and the Forever auction house. Both sites read all three. */
+export const GAME_KEY = "copper-game-v1";
+export const REALM_KEY = "wow-selected-connected-realm";
+export const HOUSE_KEY = "copper-forever-house-v1";
+
 /** Forever has no realms: each faction has one auction house per ruleset. */
 export const HOUSES = [
   { id: 111, name: "Alliance, Normal" },
@@ -12,7 +17,6 @@ export const HOUSES = [
   { id: 114, name: "Horde, Normal" },
   { id: 113, name: "Horde, PvP" },
 ] as const;
-const HOUSE_KEY = storageKey("house-v1");
 let house: number | null = null;
 
 export function readHouse(): number {

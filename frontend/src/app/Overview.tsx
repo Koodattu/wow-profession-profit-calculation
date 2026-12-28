@@ -12,8 +12,8 @@ import Segmented from "@/components/Segmented";
 import Sparkline from "@/components/Sparkline";
 import WeekdayBars from "@/components/WeekdayBars";
 import { useWatchlistPrices } from "@/features/watchlist-prices";
-import { fetchBestCrafts, fetchMarketOverview, fetchMarketTiming, type CraftOpportunity, type ItemStats, type MarketOverview, type MoverPeriod, type Sector } from "@/lib/api";
-import { DAYS_NEEDED, earlyText } from "@/lib/early-days";
+import { fetchBestCrafts, fetchMarketOverview, fetchMarketTiming, fetchMarketTotals, type CraftOpportunity, type ItemStats, type MarketOverview, type MoverPeriod, type Sector } from "@/lib/api";
+import { DAYS_NEEDED, earlyMarketText } from "@/lib/early-days";
 import { FOREVER } from "@/lib/game";
 import { SECTOR_ICONS } from "@/lib/game-icons";
 import { useSelectedRealm } from "@/lib/selected-realm";
@@ -34,46 +34,75 @@ export default function Overview() {
 
   if (overview.failed) return <div className="panel"><Notice alert retry={overview.retry}>The market did not load.</Notice></div>;
 
-  const early = data && data.days < DAYS_NEEDED ? earlyText(data.days) : null;
+  if (data && data.days < DAYS_NEEDED) return <EarlyMarket days={data.days} />;
   const market = `/items?traded=true${FOREVER ? "" : "&expansion=12"}`;
   const movers = data?.movers?.[period];
   const periodSwitch = <Segmented<MoverPeriod> label="Compare with" options={PERIODS} value={period} onChange={setPeriod} />;
   const moverHead = <><th scope="col">Item</th><th scope="col">30 days</th><th scope="col" className="num">Price</th><th scope="col" className="num">Change</th></>;
   return <div className="grid gap-3">
     <h1 className="sr-only">{FOREVER ? "WoW Forever" : "EU"} auction house today</h1>
-    {!early && <Sectors sectors={data?.sectors} period={period} />}
+    <Sectors sectors={data?.sectors} period={period} />
     <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
       <Panel title="Rising" actions={<>{periodSwitch}<More href={`${market}&sort=${SORT[period]}-desc`} label="All rising items" /></>}>
-        <Rows rows={movers?.up} loading={overview.loading} empty={early ?? "Nothing traded rose in this period."} head={moverHead}>
+        <Rows rows={movers?.up} loading={overview.loading} empty="Nothing traded rose in this period." head={moverHead}>
           {({ item, stats }) => <><ItemCell item={item} /><td><Sparkline values={stats.spark} /></td><td className="num"><Money value={stats.price} /></td><td className="num"><Change value={stats[CHANGE[period]]} /></td></>}
         </Rows>
       </Panel>
       <Panel title="Falling" actions={<>{periodSwitch}<More href={`${market}&sort=${SORT[period]}-asc`} label="All falling items" /></>}>
-        <Rows rows={movers?.down} loading={overview.loading} empty={early ?? "Nothing traded fell in this period."} head={moverHead}>
+        <Rows rows={movers?.down} loading={overview.loading} empty="Nothing traded fell in this period." head={moverHead}>
           {({ item, stats }) => <><ItemCell item={item} /><td><Sparkline values={stats.spark} /></td><td className="num"><Money value={stats.price} /></td><td className="num"><Change value={stats[CHANGE[period]]} /></td></>}
         </Rows>
       </Panel>
       <Panel title={<Hint title="Buy low" tip="Cheaper than its usual price of the last two weeks, by enough to cover the 5% cut on resale.">Buy low</Hint>} actions={<More href="/flipping" label="All dips" />}>
-        <Rows rows={data?.dips} loading={overview.loading} empty={early ?? "Nothing sells far enough below its usual price."}
+        <Rows rows={data?.dips} loading={overview.loading} empty="Nothing sells far enough below its usual price."
           head={<><th scope="col">Item</th><th scope="col" className="num">Buy</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Profit</th></>}>
           {(row) => <><ItemCell item={row.item} /><td className="num"><Money value={row.buyPrice} /></td><td className="num text-muted"><Money value={row.sellPrice} /></td><td className="num text-positive">{percent(row.roi)}</td></>}
         </Rows>
       </Panel>
       <Panel title={<Hint title="Sell now" tip="At least 20% above the usual price and traded daily. Most prices this high come down within a week.">Sell now</Hint>} actions={<More href="/flipping?view=spikes" label="All spikes" />}>
-        <Rows rows={data?.spikes} loading={overview.loading} empty={early ?? "Nothing sells far above its usual price."}
+        <Rows rows={data?.spikes} loading={overview.loading} empty="Nothing sells far above its usual price."
           head={<><th scope="col">Item</th><th scope="col" className="num">Now</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Above</th></>}>
           {(row) => <><ItemCell item={row.item} /><td className="num"><Money value={row.stats.price} /></td><td className="num text-muted"><Money value={row.stats.typical} /></td><td className="num"><Change value={row.deviation} /></td></>}
         </Rows>
       </Panel>
       <BestCrafts />
       <Panel title={<Hint title="Running out" tip="Far fewer units listed than in the last two weeks. Prices often follow.">Running out</Hint>} actions={<More href={`${market}&sort=supply-asc`} label="All items running out" />}>
-        <Rows rows={data?.shortages} loading={overview.loading} empty={early ?? "No supply dropped noticeably."}
+        <Rows rows={data?.shortages} loading={overview.loading} empty="No supply dropped noticeably."
           head={<><th scope="col">Item</th><th scope="col" className="num">Price</th><th scope="col" className="num">Listed</th><th scope="col" className="num">Supply</th></>}>
           {({ item, stats }) => <><ItemCell item={item} /><td className="num"><Money value={stats.price} /></td><td className="num text-muted">{stats.quantity.toLocaleString("en-GB")}</td><td className="num"><Change value={stats.supplyChange} /></td></>}
         </Rows>
       </Panel>
       {!FOREVER && <Rhythm />}
       <div className={FOREVER ? "grid md:col-span-2" : "contents"}><Watched /></div>
+    </div>
+  </div>;
+}
+
+const EARLY_ROWS = 26;
+const GOLD = 10_000;
+
+/** What can already be said about a market in its first days, before there are usual prices to compare with. */
+function EarlyMarket({ days }: { days: number }) {
+  const totals = useApi("totals", () => fetchMarketTotals({ type: "all" }));
+  const types = totals.data?.types.filter((type) => type.subcategory === undefined).sort((a, b) => b.value - a.value);
+  return <div className="grid gap-3">
+    <h1 className="sr-only">{FOREVER ? "WoW Forever" : "EU"} auction house today</h1>
+    <p className="panel px-3 py-2 text-muted">{earlyMarketText(days)}</p>
+    <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+      <BestCrafts rows={EARLY_ROWS} perProfession={5} />
+      <BestCrafts rows={EARLY_ROWS} perProfession={5} maxCost={GOLD} title="Cheap crafts" tip="The same, with materials for 1 gold or less." />
+      <div className="grid gap-3 lg:max-2xl:col-span-2 lg:max-2xl:grid-cols-2">
+        <Panel title="Market by type" actions={<More href="/economy" label="Economy" />}>
+          {totals.failed ? <Notice alert retry={totals.retry}>The market totals did not load.</Notice> : <div className="overflow-x-auto"><table className="grid-table [&_td]:px-2 [&_th]:px-2 pointer-fine:[&_td]:h-[29px]">
+            <thead><tr><th scope="col">Type</th><th scope="col" className="num">Listed value</th><th scope="col" className="num">Units</th><th scope="col" className="num">Items</th></tr></thead>
+            <tbody>{types?.slice(0, 13).map((type) => <tr key={type.category}>
+              <td className="fill"><Link href={`/items?${new URLSearchParams({ category: type.category ?? "unknown" })}`} className="row-link">{type.category ?? "Unknown"}</Link></td>
+              <td className="num"><Money value={type.value} compact /></td><td className="num">{Math.round(type.units).toLocaleString("en-GB")}</td><td className="num">{Math.round(type.items).toLocaleString("en-GB")}</td>
+            </tr>)}</tbody>
+          </table></div>}
+        </Panel>
+        <Watched rows={9} />
+      </div>
     </div>
   </div>;
 }
@@ -88,17 +117,18 @@ function ItemCell({ item }: { item: MarketOverview["shortages"][number]["item"] 
   return <td className="fill"><ItemLink item={item} /></td>;
 }
 
-function Rows<T extends { item: { id: number } }>({ rows, loading, empty, head, children }: {
+function Rows<T extends { item: { id: number } }>({ rows, loading, empty, head, limit = ROWS, children }: {
   rows: T[] | undefined;
   loading: boolean;
   empty: string;
   head: ReactNode;
+  limit?: number;
   children(row: T): ReactNode;
 }) {
-  if (!rows?.length) return <div style={{ minHeight: 30 + ROWS * 29 }}>{!loading && <Notice>{empty}</Notice>}</div>;
+  if (!rows?.length) return <div style={{ minHeight: 30 + limit * 29 }}>{!loading && <Notice>{empty}</Notice>}</div>;
   return <div className="overflow-x-auto"><table className="grid-table [&_td]:px-2 [&_th]:px-2 pointer-fine:[&_td]:h-[29px]">
     <thead><tr>{head}</tr></thead>
-    <tbody>{rows.slice(0, ROWS).map((row) => <tr key={row.item.id}>{children(row)}</tr>)}</tbody>
+    <tbody>{rows.slice(0, limit).map((row) => <tr key={row.item.id}>{children(row)}</tr>)}</tbody>
   </table></div>;
 }
 
@@ -121,23 +151,24 @@ function Sectors({ sectors, period }: { sectors: Sector[] | undefined; period: M
 }
 
 /** A few recipes that differ only by race or colour would otherwise fill the list. */
-function varied(crafts: CraftOpportunity[] | null): CraftOpportunity[] | undefined {
+function varied(crafts: CraftOpportunity[] | null, most: number): CraftOpportunity[] | undefined {
   const perProfession = new Map<number, number>();
   return crafts?.filter(({ professionId }) => {
     const count = (perProfession.get(professionId) ?? 0) + 1;
     perProfession.set(professionId, count);
-    return count <= 3;
+    return count <= most;
   });
 }
 
-function BestCrafts() {
+function BestCrafts({ rows = ROWS, perProfession = 3, maxCost, title = "Best crafts", tip }: { rows?: number; perProfession?: number; maxCost?: number; title?: string; tip?: string }) {
   const realm = useSelectedRealm();
   const realmId = realm.status === "ready" ? realm.selectedId : null;
   const crafts = useApi(realmId === null ? null : String(realmId), () => fetchBestCrafts(realmId!));
-  return <Panel title={<Hint title="Best crafts" tip="Ranked by what a crafter supplying 5% of daily sales would earn, after materials and the auction cut. Three per profession at most.">Best crafts</Hint>} actions={<More href="/professions" label="All crafts" />}>
+  const affordable = maxCost === undefined ? crafts.data : crafts.data?.filter((craft) => craft.cost <= maxCost) ?? null;
+  return <Panel title={<Hint title={title} tip={tip ?? `Ranked by what a crafter supplying 5% of daily sales would earn, after materials and the auction cut. ${perProfession === 3 ? "Three" : "Five"} per profession at most.`}>{title}</Hint>} actions={<More href="/professions" label="All crafts" />}>
     {realm.status === "selection-required" ? <Notice>Pick your realm at the top to see what is worth crafting.</Notice>
       : crafts.failed || realm.status === "error" ? <Notice alert retry={crafts.retry}>Crafts did not load.</Notice>
-      : <Rows rows={varied(crafts.data)} loading={crafts.loading || realmId === null} empty="No recipe makes a profit right now."
+      : <Rows limit={rows} rows={varied(affordable, perProfession)} loading={crafts.loading || realmId === null} empty="No recipe makes a profit right now."
         head={<><th scope="col">Recipe</th><th scope="col" className="num">Cost</th><th scope="col" className="num">Profit</th><th scope="col" className="num">Margin</th></>}>
         {(craft) => <>
           <td className="fill"><ItemLink item={{ ...craft.item, qualityRank: craft.hasRanks ? craft.item.qualityRank : null }} href={`/recipes/${craft.recipeId}`} /></td>
@@ -167,12 +198,12 @@ function Rhythm() {
   </Panel>;
 }
 
-function Watched() {
+function Watched({ rows: limit = ROWS }: { rows?: number }) {
   const { ready, watched, rows, failed, retry, loading } = useWatchlistPrices();
   return <Panel title="Watchlist" actions={<More href="/watchlist" label="Open watchlist" />}>
     {failed ? <Notice alert retry={retry}>Watched prices did not load.</Notice>
       : ready && watched.length === 0 ? <Notice><p>Star an item to follow its price here.</p><Link href="/items" className="button mt-3">Find items</Link></Notice>
-      : <Rows rows={rows} loading={!ready || loading} empty="These items are no longer sold."
+      : <Rows limit={limit} rows={rows} loading={!ready || loading} empty="These items are no longer sold."
         head={<><th scope="col">Item</th><th scope="col" className="num">Price</th><th scope="col" className="num">Usual</th><th scope="col" className="num">Week</th></>}>
         {({ item, reached }) => <><td className="fill"><ItemLink item={item} />{reached && <span className="sr-only">Target reached</span>}</td>
           <td className={`num ${reached ? "bg-positive/15" : ""}`}><Money value={item.latestPrice?.minPrice} /></td><td className="num text-muted"><Money value={item.stats?.typical} /></td><td className="num"><Change value={item.stats?.change7d} /></td></>}

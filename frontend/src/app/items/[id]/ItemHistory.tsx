@@ -71,7 +71,7 @@ export default function ItemHistory({ item }: { item: Item }) {
   }
 
   const chart = compare ? "Listing prices" : selectedMeasure.label;
-  return <section className="panel" aria-label="Price history">
+  return <section className="panel flex min-w-0 flex-1 flex-col" aria-label="Price history">
     <div className="panel-head">
       <h2 className="mr-auto"><Hint title="Price history" tip={`Listings, not sales. Hours without data stay empty. ${daily ? "Dates are UTC." : `Times are ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}${dailyOnly && !FOREVER ? " The usual lowest price across all realms." : ""}${realmHistory ? " All versions of the item are combined." : ""}`}>Price history</Hint> · {scope}</h2>
       {latest && !dailyOnly && <select aria-label="Price measure" value={compare ? "compare" : measure} onChange={(event) => setMeasure(event.target.value)} className="control h-7 px-2 text-xs">
@@ -83,7 +83,7 @@ export default function ItemHistory({ item }: { item: Item }) {
     {detail.status === "selection-required" ? <Notice>Pick a realm at the top to see its price history.</Notice>
       : detail.status === "error" ? <div className={styles.empty} role="alert"><p>Price history did not load.</p><button type="button" className="button" onClick={detail.retry}>Retry history</button></div>
       : detail.status === "loading" ? <div className="grid min-h-[34rem] place-items-center text-muted" role="status">Loading price history…</div>
-      : <div className="p-3">
+      : <div className="flex flex-1 flex-col p-3">
         {detail.status === "refresh-error" && <div className="mb-3 flex flex-wrap items-center gap-3" role="alert">
           <p className="text-negative">History did not refresh. Showing previously loaded history.</p>
           <button type="button" className="button" onClick={detail.retry}>Retry history</button>
@@ -99,13 +99,11 @@ export default function ItemHistory({ item }: { item: Item }) {
         {prices.length > 1 && !currentOnly ? <>
           {measure === "median" && !compare && prices.every((point) => point.median_price === null)
             ? <p className={styles.empty}>There are no median prices for this range. Pick another measure.</p>
-            : <HistoryLineChart key={`${range}:${measure}`} range={range} data={chartData} series={selectedSeries} formatValue={formatPrice} title={chart} pinSpikes />}
-          <div className="mt-3 border-t border-border pt-3">
-            <HistoryLineChart range={range} data={chartData} series={[{ key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
+            : <HistoryLineChart fill key={`${range}:${measure}`} range={range} data={chartData} series={selectedSeries} formatValue={formatPrice} title={chart} pinSpikes />}
+          <div className="mt-3 grid flex-1 gap-x-4 gap-y-3 border-t border-border pt-3 *:min-w-0 md:grid-cols-2">
+            <HistoryLineChart fill range={range} data={chartData} series={[{ key: "quantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
               formatValue={(value) => Math.round(value).toLocaleString("en-GB")} title="Supply" compact />
-          </div>
-          <div className="mt-3 border-t border-border pt-3">
-            <HistoryLineChart range={range} data={chartData} series={[{ key: "value", label: "Units listed at the lowest price", color: "var(--accent)" }]}
+            <HistoryLineChart fill range={range} data={chartData} series={[{ key: "value", label: "Units listed at the lowest price", color: "var(--accent)" }]}
               formatValue={(value) => `${compactGold(value)}g`} title="Listed value" compact />
           </div>
         </> : <div className={styles.empty}><h3>No price history to chart yet</h3><p>{dailyOnly ? "Daily prices show up here after two days. This item’s current listings are under Buyout listings." : currentOnly ? "Only the current price is known in this range. Try another range." : "This range has too few prices. Try a longer one."}</p></div>}

@@ -10,7 +10,7 @@ import Money from "@/components/Money";
 import { Notice } from "@/components/Panel";
 import Segmented from "@/components/Segmented";
 import SortHeader, { sortRows, type SortState } from "@/components/SortHeader";
-import Sparkline from "@/components/Sparkline";
+import Sparkline, { hasShape } from "@/components/Sparkline";
 import { fetchMarketTotals, type MarketPoint, type MarketType } from "@/lib/api";
 import { FOREVER } from "@/lib/game";
 import { RARITY_OPTIONS } from "@/lib/market-filters";
@@ -70,18 +70,22 @@ function Types({ types, category, subcategory, onSelect }: { types: MarketType[]
   const children = sorted(types.filter((type) => type.subcategory !== undefined), "subcategory");
   const rows = sorted(types.filter((type) => type.subcategory === undefined), "category")
     .flatMap((type) => typeId(type.category) === category && children.length > 1 ? [type, ...children] : [type]);
-  return <div className="fill-column min-w-0 bg-card lg:max-w-[900px]">
+  // A new game has no earlier weeks to compare with.
+  const has = (key: "change7d" | "change30d" | "traded") => rows.some((type) => type[key] !== null);
+  const [withWeek, withMonth, withTraded, withTrend] = [has("change7d"), has("change30d"), has("traded"), rows.some((type) => hasShape(type.spark))];
+  const full = withWeek && withTraded;
+  return <div className={`fill-column min-w-0 bg-card ${full ? "lg:max-w-[48%]" : "lg:max-w-[36%]"}`}>
     <div className="scroll-area" role="region" aria-label="Types of items" tabIndex={0}>
-      <table className="grid-table sticky-head min-w-[760px]">
+      <table className={`grid-table sticky-head ${full ? "min-w-[620px]" : ""}`}>
         <thead><tr>
           <SortHeader label="Type" name="name" first="asc" numeric={false} sort={sort} onSort={setSort} />
           {header("Listed value", "value", VALUE_TIP)}
-          {header("Week", "change7d", "Listed value against a week ago.")}
-          {header("Month", "change30d", "Listed value against a month ago.")}
-          {header("Traded a day", "traded", `${TRADED_TIP} Average of the last week.`)}
+          {withWeek && header("Week", "change7d", "Listed value against a week ago.")}
+          {withMonth && header("Month", "change30d", "Listed value against a month ago.")}
+          {withTraded && header("Traded a day", "traded", `${TRADED_TIP} Average of the last week.`)}
           {header("Units", "units")}
           {header("Items", "items", "Different items listed.")}
-          <th scope="col">30 days</th>
+          {withTrend && <th scope="col" className="lg:max-[100rem]:hidden">30 days</th>}
         </tr></thead>
         <tbody>
           {rows.map((type) => {
@@ -92,10 +96,11 @@ function Types({ types, category, subcategory, onSelect }: { types: MarketType[]
               <th scope="row" className={child ? "pl-7" : ""}><button type="button" aria-pressed={active} onClick={() => onSelect(active && !child ? null : active ? { ...type, subcategory: undefined } : type)}
                 className={`row-link flex h-full w-full items-center text-left ${active ? "font-semibold" : child ? "font-normal text-muted" : "font-normal"}`}>{name}</button></th>
               <td className="num font-medium"><Money value={type.value} compact /></td>
-              <td className="num"><Change value={type.change7d} /></td><td className="num"><Change value={type.change30d} /></td>
-              <td className="num"><Money value={type.traded} compact /></td>
+              {withWeek && <td className="num"><Change value={type.change7d} /></td>}
+              {withMonth && <td className="num"><Change value={type.change30d} /></td>}
+              {withTraded && <td className="num"><Money value={type.traded} compact /></td>}
               <td className="num">{whole(type.units)}</td><td className="num">{whole(type.items)}</td>
-              <td><Sparkline values={type.spark} width={96} /></td>
+              {withTrend && <td className="lg:max-[100rem]:hidden"><Sparkline values={type.spark} width={96} /></td>}
             </tr>;
           })}
         </tbody>
@@ -111,23 +116,24 @@ function Charts({ points, name, market, category, subcategory, rarity }: { point
   const from = span === "all" || !last ? -Infinity : Date.parse(last.day) - Number(span) * DAY_MS;
   const data = points.filter((point) => Date.parse(point.day) >= from).map(({ day, ...point }) => ({ time: day, ...point }));
   const filters = new URLSearchParams({ ...(market === "all" ? {} : { type: market }), ...(category ? { category } : {}), ...(subcategory ? { subcategory } : {}), ...(rarity ? { rarity } : {}) });
-  const chart = (key: keyof MarketPoint, label: string, format: (value: number) => string, type: "line" | "bar", compact = true) =>
-    <HistoryLineChart range="6m" data={data} title={label} series={[{ key, label, color: type === "bar" ? "var(--chart-secondary)" : "var(--accent)", type }]} formatValue={format} compact={compact} />;
+  const withTraded = data.filter((point) => point.traded !== null).length > 1;
+  const chart = (key: keyof MarketPoint, label: string, format: (value: number) => string, type: "line" | "bar") =>
+    <HistoryLineChart fill range="6m" data={data} title={label} series={[{ key, label, color: type === "bar" ? "var(--chart-secondary)" : "var(--accent)", type }]} formatValue={format} />;
   return <section className="fill-column min-w-0 bg-card" aria-labelledby="economy-title">
     <div className="panel-head">
       <h2 id="economy-title" className="mr-auto">{title}</h2>
       <Link href={`/items${filters.size ? `?${filters}` : ""}`} className="text-xs text-accent hover:underline">Show items</Link>
       <Segmented<Span> label="History range" options={SPANS} value={span} onChange={setSpan} />
     </div>
-    <div className="scroll-area p-3">
+    <div className="scroll-area flex flex-col p-3">
       {last && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
         <Fact label="Listed value" tip={VALUE_TIP}><Money value={last.value} compact /></Fact>
         <Fact label="Units"><strong className="font-medium">{whole(last.units)}</strong></Fact>
         <Fact label="Items"><strong className="font-medium">{whole(last.items)}</strong></Fact>
       </dl>}
-      {data.length < 2 ? <Notice>The charts need a second day of prices.</Notice> : <div className="grid gap-4">
-        {chart("value", "Listed value", gold, "line", false)}
-        {data.filter((point) => point.traded !== null).length > 1 && chart("traded", "Gold traded a day", gold, "bar")}
+      {data.length < 2 ? <Notice>The charts need a second day of prices.</Notice> : <div className="grid flex-[1_0_auto] gap-4 *:min-w-0 xl:grid-cols-2 xl:*:odd:last:col-span-2">
+        {chart("value", "Listed value", gold, "line")}
+        {withTraded && chart("traded", "Gold traded a day", gold, "bar")}
         {chart("units", "Units listed", (value) => compactGold(value * 10_000), "bar")}
         {chart("items", "Items listed", whole, "line")}
       </div>}

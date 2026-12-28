@@ -12,7 +12,7 @@ import ItemIcon from "@/components/ItemIcon";
 import { Rank, RankedText } from "@/components/ItemLink";
 import ItemName from "@/components/ItemName";
 import Money from "@/components/Money";
-import Sparkline from "@/components/Sparkline";
+import Sparkline, { hasShape } from "@/components/Sparkline";
 import { formatPrice } from "@/lib/money";
 import { getItemQualityClass } from "@/lib/item-quality";
 import TimeRangeTabs from "@/app/TimeRangeTabs";
@@ -63,14 +63,17 @@ export default function RecipeClient({ recipe, returnTo, historyRange, onHistory
     setMessage(error ? "" : `Added ${count.toLocaleString()} crafts of ${recipe.recipeName}${FOREVER ? "" : ` (${label})`}.`);
   }
 
+  const single = projectedScenarios.length === 1;
   const product = recipe.scenarios.findLast((scenario) => scenario.outputIcon) ?? recipe.scenarios.at(-1);
   // Forever recipes have no page on Wowhead, but what they make does.
   const entity: [WowheadType, number] = FOREVER && product?.outputItemId ? ["item", product.outputItemId] : ["spell", recipe.recipeId];
   return (
-    <div className="grid gap-3">
-      <header className="panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
-        <ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} size={48} fallback={professionIcon(recipe.professionName)} />
-        <div className="mr-auto min-w-0">
+    // One way to craft leaves room for its charts beside it; several stand side by side above theirs.
+    <div className={`tall-page grid gap-3 ${single ? "max-lg:content-start lg:grid-cols-[minmax(26rem,34rem)_minmax(0,1fr)]" : "grid-rows-[auto_auto_1fr]"}`}>
+      <div className={single ? "contents lg:flex lg:flex-col lg:gap-3" : "contents"}>
+      <header className="panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+        <ItemIcon icon={product?.outputIcon} quality={product?.outputItemQuality} size={40} fallback={professionIcon(recipe.professionName)} />
+        <div className={`mr-auto min-w-0 ${single ? "flex-1 basis-3/4" : ""}`}>
           <h1 className={`page-title ${getItemQualityClass(product?.outputItemQuality)}`}>
             <a href={wowheadUrl(...entity)} data-wowhead={wowheadTooltip(...entity)} target="_blank" rel="noopener noreferrer" className="hover:underline">{recipe.recipeName}</a>
           </h1>
@@ -81,7 +84,7 @@ export default function RecipeClient({ recipe, returnTo, historyRange, onHistory
             onChange={(event) => { setCrafts(event.target.value); setMessage(""); }}
             aria-invalid={!valid} aria-describedby={!valid ? "craft-count-error" : undefined} className="control w-24" />
         </label>
-        <Link href="/craft-plan" className="button">Craft plan{plan.entries.length ? ` (${plan.entries.length})` : ""}</Link>
+        <Link href="/craft-plan" className={`button ${single ? "ml-auto" : ""}`}>Craft plan{plan.entries.length ? ` (${plan.entries.length})` : ""}</Link>
         {!valid && <p id="craft-count-error" className="w-full text-right text-negative">Enter a whole number from 1 to 10,000.</p>}
         {message && <p role="status" className="w-full text-right text-positive">{message}</p>}
         {planError && <p role="alert" className="w-full text-right text-negative">{planError}</p>}
@@ -92,18 +95,22 @@ export default function RecipeClient({ recipe, returnTo, historyRange, onHistory
         {projectedScenarios.map(({ scenario, scenarioKey, label }) => <ScenarioCard key={scenarioKey} scenario={scenario} title={label}
           crafts={valid ? count : null} canAdd={plan.ready && valid} onAdd={() => addScenario(scenarioKey, label)} itemLinkQuery={itemQuery.toString()} />)}
       </div>
+      {single && hasHistory(projectedScenarios[0]) && !historyLoading && !historyFailed && <section className="panel flex flex-1 flex-col p-3 max-lg:order-last" aria-label="Supply">
+        <SupplyChart data={projectedScenarios[0].history} range={historyRange} />
+      </section>}
+      </div>
 
-      <section className="panel" aria-labelledby="recipe-history">
+      <section className="panel flex min-w-0 flex-col" aria-labelledby="recipe-history">
         <div className="panel-head">
           <h2 id="recipe-history" className="mr-auto"><Hint title="Cost and value over time" tip="Built from each item's lowest listing at the time, for one craft and before the auction cut. A price is kept until the item is seen again.">Cost and value</Hint> · {realm.options.find((option) => option.id === realmId)?.label ?? "Your realm"}</h2>
+          <div className="text-[13px]"><HistoryLink connectedRealmId={realmId} /></div>
           <TimeRangeTabs value={historyRange} onChange={onHistoryRangeChange} />
         </div>
         {historyFailed ? <div className="flex flex-col items-center gap-3 px-4 py-10 text-muted" role="alert"><p>Price history did not load. The current prices above still hold.</p><button type="button" onClick={onRetryHistory} className="button">Retry history</button></div>
-          : <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))]">
+          : <div className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))]">
             {projectedScenarios.map(({ scenario, scenarioKey, label, history: points }) => <ScenarioHistory key={scenarioKey} scenario={scenario} title={label} data={points}
-              range={historyRange} loading={historyLoading} recipeId={recipe.recipeId} scenarioKey={scenarioKey} realmId={realmId} />)}
+              range={historyRange} loading={historyLoading} recipeId={recipe.recipeId} scenarioKey={scenarioKey} realmId={realmId} withSupply={!single} />)}
           </div>}
-        <div className="px-3 pb-2 text-[13px]"><HistoryLink connectedRealmId={realmId} /></div>
       </section>
     </div>
   );
@@ -131,10 +138,10 @@ function ScenarioCard({ scenario, title, crafts, canAdd, onAdd, itemLinkQuery }:
         <Figure label={<Hint title="Profit" tip={`After materials and the 5% auction cut.${FOREVER ? "" : " Bonus crafts and saved materials are not counted."}`}>Profit</Hint>}><span className="text-xl font-semibold"><Money value={profit} signed /></span></Figure>
         <Figure label="Margin"><span className="text-xl font-semibold">{profit === null || !cost.totalCost ? <span className="text-muted">–</span> : `${Math.round(profit / cost.totalCost * 100).toLocaleString("en-GB").replace("-", "−")}%`}</span></Figure>
         {outputMarket && <>
-          <Figure label="Usual price">{outputMarket.typical === null ? "–" : <Money value={outputMarket.typical * outputQuantity} />}</Figure>
-          <Figure label="Week"><Change value={outputMarket.change7d} /></Figure>
+          {outputMarket.typical !== null && <Figure label="Usual price"><Money value={outputMarket.typical * outputQuantity} /></Figure>}
+          {outputMarket.change7d !== null && <Figure label="Week"><Change value={outputMarket.change7d} /></Figure>}
           {outputMarket.movedPerDay !== null && <Figure label="Sold a day">{soldText(outputMarket.movedPerDay)}</Figure>}
-          <span className="ml-auto self-center"><Sparkline values={outputMarket.spark} width={96} height={28} /></span>
+          {hasShape(outputMarket.spark) && <span className="ml-auto self-center"><Sparkline values={outputMarket.spark} width={96} height={28} /></span>}
         </>}
       </dl>
       <table className="grid-table" aria-label={`${title} materials`}>
@@ -171,7 +178,14 @@ function Figure({ label, children }: { label: ReactNode; children: ReactNode }) 
   return <div className="flex flex-col justify-between gap-0.5"><dt className="text-xs text-muted">{label}</dt><dd>{children}</dd></div>;
 }
 
-function ScenarioHistory({ scenario, title, data, range, loading, recipeId, scenarioKey, realmId }: {
+const hasHistory = ({ scenario, history }: { scenario: RankScenario; history: RecipeHistoryPoint[] }) => scenario.outputItemId !== null && history.length > 1;
+
+function SupplyChart({ data, range }: { data: RecipeHistoryPoint[]; range: HistoryRange }) {
+  return <HistoryLineChart fill range={range} title="Supply" data={data} compact formatValue={(value) => Math.round(value).toLocaleString("en-GB")}
+    series={[{ key: "outputQuantity", label: isDailyHistoryRange(range) ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]} />;
+}
+
+function ScenarioHistory({ scenario, title, data, range, loading, recipeId, scenarioKey, realmId, withSupply }: {
   scenario: RankScenario;
   title: string;
   data: RecipeHistoryPoint[];
@@ -180,19 +194,17 @@ function ScenarioHistory({ scenario, title, data, range, loading, recipeId, scen
   recipeId: number;
   scenarioKey: string;
   realmId: number | null;
+  withSupply: boolean;
 }) {
   const daily = isDailyHistoryRange(range);
   if (loading) return <p className="grid min-h-96 place-items-center text-muted">Loading history…</p>;
-  if (!scenario.outputItemId || data.length <= 1) return <p className="grid min-h-40 place-items-center text-muted">No history for {title} in this range.</p>;
-  return <div className="min-w-0 border-border p-3 not-first:border-l">
-    <HistoryLineChart range={range} title={title} data={data} formatValue={formatPrice} pinSpikes series={[
+  if (!hasHistory({ scenario, history: data })) return <p className="grid min-h-40 place-items-center text-muted">No history for {title} in this range.</p>;
+  return <div className="flex min-w-0 flex-col border-border p-3 not-first:border-l">
+    <HistoryLineChart fill range={range} title={title} data={data} formatValue={formatPrice} pinSpikes series={[
       { key: "cost", label: "Materials", color: "var(--chart-secondary)", dash: "5 4" },
       { key: "output", label: "Sells for", color: "var(--accent)" },
     ]} />
-    <div className="mt-3">
-      <HistoryLineChart range={range} title="Supply" data={data} series={[{ key: "outputQuantity", label: daily ? "Average units listed" : "Units listed", color: "var(--chart-secondary)", type: "bar" }]}
-        formatValue={(value) => Math.round(value).toLocaleString("en-GB")} compact />
-    </div>
+    {withSupply && <div className="mt-3 flex flex-1 flex-col"><SupplyChart data={data} range={range} /></div>}
     <div className="mt-2 text-[13px]"><HistoryRecords key={range} range={range}
       rows={data.map((point) => ({ ...point }))}
       filename={`copper-recipe-${recipeId}-${scenarioKey.replaceAll(":", "-")}-${realmId}-${range}`}

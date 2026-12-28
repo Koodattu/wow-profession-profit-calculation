@@ -15,7 +15,6 @@ vi.mock("next/navigation", async () => {
 
 const profession: ProfessionDetail = { id: 1, name: "Alchemy", expansion: "Midnight",
   categories: [{ id: 10, name: "Potions", professionId: 1, topCategoryId: null, topCategoryName: null }] };
-const NO_DEMAND = ["–", "–", "–", ""];
 /** Sort buttons repeat in every scenario, in the order Pure R1, Pure R2, Conc. */
 const sortBy = (label: string, scenarioIndex: number) => fireEvent.click(screen.getAllByRole("button", { name: label })[scenarioIndex]);
 function scenario(key: string, profit: number | null): RankScenario {
@@ -52,14 +51,28 @@ test.each(["", "?compare=0&scenario=rank%3A2%3A2", "?compare=1"])("shows all sce
   }
   const row = recipe.closest("tr")!;
   expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g", "3g", "+1g 85s", "185%", "1g", "0c", "−1g", "−100%", "1g", "4g", "+2g 80s", "280%", ...NO_DEMAND,
+    "1g", "3g", "+1g 85s", "185%", "1g", "0c", "−1g", "−100%", "1g", "4g", "+2g 80s", "280%",
   ]);
   expect(screen.queryByRole("combobox", { name: "Scenario" })).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: "Compare all scenarios" })).not.toBeInTheDocument();
   const missingRow = screen.getByRole("link", { name: "Missing potion" }).closest("tr")!;
   expect(within(missingRow).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g", "–", "–", "–", "1g", "–", "–", "–", "–", "–", "–", "–", ...NO_DEMAND,
+    "1g", "–", "–", "–", "1g", "–", "–", "–", "–", "–", "–", "–",
   ]);
+});
+
+test("a demand column shows up once any recipe has a value for it", async () => {
+  const market = { typical: 20000, change7d: null, movedPerDay: 12, spark: [] };
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json([
+    { recipeId: 101, recipeName: "Alpha potion", categoryId: 10, scenarios: [{ ...scenario("rank:1:1", 20000), outputMarket: market }] },
+    { recipeId: 102, recipeName: "Beta potion", categoryId: 10, scenarios: [scenario("rank:1:1", 50000)] },
+  ]));
+  render(<ProfessionClient profession={profession} />);
+  const demand = (name: string) => within(screen.getByRole("link", { name }).closest("tr")!).getAllByRole("cell").slice(12).map((cell) => cell.textContent);
+  await screen.findByRole("link", { name: "Alpha potion" });
+  expect(demand("Alpha potion")).toEqual(["10g", "12"]);
+  expect(demand("Beta potion")).toEqual(["–", "–"]);
+  expect(screen.queryByRole("columnheader", { name: "Week" })).toBeNull();
 });
 
 test("search, selected-scenario ranking and positive filtering keep unknown prices out and survive revisit", async () => {
@@ -76,7 +89,7 @@ test("search, selected-scenario ranking and positive filtering keep unknown pric
   expect(screen.queryByRole("link", { name: "Missing potion" })).toBeNull();
   const link = screen.getByRole("link", { name: "Beta potion" });
   expect(within(link.closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-    "1g", "6g", "+4g 70s", "470%", "1g", "7g", "+5g 65s", "565%", "–", "–", "–", "–", ...NO_DEMAND,
+    "1g", "6g", "+4g 70s", "470%", "1g", "7g", "+5g 65s", "565%", "–", "–", "–", "–",
   ]);
   expect(screen.getByRole("columnheader", { name: "Conc Rank 1→Rank 2" })).toBeVisible();
   expect(new URL(link.getAttribute("href")!, window.location.origin).searchParams.get("from")).toBe(`/professions/1${window.location.search}`);

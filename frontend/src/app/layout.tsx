@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Marcellus } from "next/font/google";
 import Link from "next/link";
 import { FOREVER } from "@/lib/game";
+import { START_SCRIPT } from "@/lib/start-script";
+import GameSwitch from "./GameSwitch";
 import GlobalSearch from "./GlobalSearch";
 import MarketScope from "./MarketScope";
 import MarketStatus from "./MarketStatus";
@@ -34,7 +36,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${marcellus.variable} antialiased`}>
+    // The script may mark the page as a first visit before React starts.
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${marcellus.variable} antialiased`}>
+      <head><script dangerouslySetInnerHTML={{ __html: START_SCRIPT }} /></head>
       <body className="flex flex-col font-sans">
         <a href="#main-content" className="sr-only rounded bg-accent px-4 py-3 font-medium text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50">Skip to content</a>
         <header className="top-0 z-40 border-b border-border bg-raised lg:sticky">
@@ -60,14 +64,6 @@ export default function RootLayout({
       </body>
     </html>
   );
-}
-
-/** Each game is a site of its own, so these load a whole page. */
-function GameSwitch() {
-  return <nav aria-label="Game" className="segmented shrink-0 flex-nowrap">
-    {[["/", "Retail", !FOREVER], ["/forever", "Forever", FOREVER]].map(([href, label, current]) =>
-      <a key={String(href)} href={String(href)} aria-current={current ? "true" : undefined}>{label}</a>)}
-  </nav>;
 }
 
 function Coin() {

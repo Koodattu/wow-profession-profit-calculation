@@ -1,5 +1,6 @@
+import FirstVisit from "./FirstVisit";
 import Overview from "./Overview";
 
 export default function FrontPage() {
-  return <Overview />;
+  return <FirstVisit><Overview /></FirstVisit>;
 }

@@ -9,21 +9,22 @@ import { hoursText, SELL_RATE_TIP, SELLS_IN_TIP, sellRateText, SOLD_TIP, soldTex
 const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
+/** Takes a row of its own until the item's bar is wide enough for one line. */
+const LAYOUT = "order-last col-span-full flex flex-wrap items-stretch gap-y-2 min-[106rem]:order-none min-[106rem]:col-auto";
+
 /** Everything worth knowing about the price before opening a chart, in one line. */
 export default function ItemFacts({ insights }: { insights: ItemInsights }) {
   const { stats, sales, reversion, vendorSell, vendorBuy } = insights;
-  if (!stats) return sales ? <dl className="panel flex flex-wrap items-stretch gap-y-2 px-1 py-2" aria-label="Price facts"><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></dl> : null;
+  if (!stats) return sales ? <dl className={LAYOUT} aria-label="Price facts"><SalesFacts sales={sales} soldPerDay={sales.soldPerDay} /></dl> : null;
   const realm = stats.market === "realm";
   const below = (stats.deviation ?? 0) < 0;
-  return <dl className="panel flex flex-wrap items-stretch gap-y-2 px-1 py-2" aria-label="Price facts">
+  return <dl className={LAYOUT} aria-label="Price facts">
     <Fact label={realm && !FOREVER ? <Hint title="EU price" tip="Median of the cheapest listings on all EU realms.">EU price</Hint> : "Price now"} wide><span className="text-xl font-semibold"><Money value={stats.price} /></span></Fact>
-    <Fact label={<Hint title="Usual price" tip="Median daily price of the last 14 days.">Usual</Hint>}><Money value={stats.typical} /> <Change value={stats.deviation} /></Fact>
-    <Fact label="Day"><Change value={stats.change1d} /></Fact>
-    <Fact label="Week"><Change value={stats.change7d} /></Fact>
-    <Fact label="Month"><Change value={stats.change30d} /></Fact>
-    <Fact label="3 months"><Change value={stats.change90d} /></Fact>
+    {stats.typical !== null && <Fact label={<Hint title="Usual price" tip="Median daily price of the last 14 days.">Usual</Hint>}><Money value={stats.typical} /> <Change value={stats.deviation} /></Fact>}
+    {([["Day", stats.change1d], ["Week", stats.change7d], ["Month", stats.change30d], ["3 months", stats.change90d]] as const)
+      .map(([label, change]) => change !== null && <Fact key={label} label={label}><Change value={change} /></Fact>)}
     {stats.low30 !== null && stats.high30 !== null && <Fact label="30-day range"><Range low={stats.low30} high={stats.high30} price={stats.price} /></Fact>}
-    <Fact label="Listed">{whole(stats.quantity)} <Change value={stats.supplyChange} neutral /></Fact>
+    <Fact label="Listed">{whole(stats.quantity)}{stats.supplyChange !== null && <> <Change value={stats.supplyChange} neutral /></>}</Fact>
     <SalesFacts sales={sales} soldPerDay={stats.movedPerDay} />
     {stats.turnover !== null && <Fact label="Gold a day"><Money value={stats.turnover} compact /></Fact>}
     {vendorBuy !== null && <Fact label="Vendor sells for"><Money value={vendorBuy} /></Fact>}
@@ -43,7 +44,7 @@ function SalesFacts({ sales, soldPerDay }: { sales?: Sales | null; soldPerDay: n
 }
 
 function Fact({ label, children, wide = false }: { label: ReactNode; children: ReactNode; wide?: boolean }) {
-  return <div className={`flex flex-col justify-between gap-0.5 border-l border-border px-3 first:border-l-0 ${wide ? "pr-5" : ""}`}><dt className="text-xs text-muted">{label}</dt><dd className="whitespace-nowrap">{children}</dd></div>;
+  return <div className={`flex flex-col justify-between gap-0.5 border-l border-border px-3 first:border-l-0 first:pl-0 ${wide ? "pr-5" : ""}`}><dt className="text-xs text-muted">{label}</dt><dd className="whitespace-nowrap">{children}</dd></div>;
 }
 
 function Range({ low, high, price }: { low: number; high: number; price: number }) {
